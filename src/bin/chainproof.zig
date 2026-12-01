@@ -67,6 +67,10 @@
 //!       The same for a forest's root paths (an epoch proved under an older chain file).
 //!   chainproof setup-vks <out-dir> [--max-m M] [--test-strength] <dir>:<to>[:<from>:<prev-set.bin>]...
 //!   chainproof setup-seal-vk <out-dir> <chain-<to>.bin> <joinvk> <pass-dir> [--paths D <header-vk>]
+//!   chainproof prove-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
+//!   chainproof setup-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
+//!       SEAL-ROOT (issue #2): the seal wrapped in one proof the Cairo circuit verifier reads
+//!       (`root.proof`, `root.json`, `rootvk.bin`); `setup-seal-root` remakes the root VK only.
 //!       Remakes the epoch layers' VKs (tree, root, join) from the forests and one block proof per
 //!       size key, proving nothing, and says which equal the pinned ones (vk/epoch/).
 //!
@@ -103,6 +107,8 @@ fn usage() noreturn {
         \\  chainproof set-pass-model <set.bin> [--per N]
         \\  chainproof setup-vks <out-dir> [--max-m M] [--test-strength] <dir>:<to>[:<from>:<prev-set.bin>]...
         \\  chainproof setup-seal-vk <out-dir> <chain-<to>.bin> <joinvk> <pass-dir> [--paths D <header-vk>]
+        \\  chainproof prove-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
+        \\  chainproof setup-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
         \\  chainproof prove-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>] [--test-strength]
         \\  chainproof prove-chain <vk> <file.sbchain> <out-dir> [--max-m M] <dir>:<to>[:<from>:<prev-set.bin>][#<prev-hex|->,<fin-hex>]...
         \\  chainproof verify-chain <vk> <file.sbchain> <out-dir> [--min-work <hex> | --min-work 0] [--unpinned] [--set-proofs [--members <f.sbmember>... [--witness-script <hex>]]] <dir>:<to>[:<from>:<prev-set.bin>]...
@@ -378,6 +384,8 @@ pub fn main() !void {
         if (specs.items.len < 2) usage();
         return verifySnapshot(gpa, a, args[2], args[3], args[4], args[5], args[6], min_work, unpinned, specs.items);
     }
+    if ((std.mem.eql(u8, cmd, "prove-seal-root") or std.mem.eql(u8, cmd, "setup-seal-root")) and (args.len == 5 or (args.len == 6 and std.mem.eql(u8, args[5], "--unpinned"))))
+        return sealRoot(gpa, a, args[2], args[3], args[4], args.len == 6, std.mem.eql(u8, cmd, "prove-seal-root"));
     if (std.mem.eql(u8, cmd, "setup-seal-vk") and args.len == 6) return setupSealVk(gpa, a, args[2], args[3], args[4], args[5], null);
     if (std.mem.eql(u8, cmd, "setup-seal-vk") and args.len == 9 and std.mem.eql(u8, args[6], "--paths")) {
         const d = std.fmt.parseInt(usize, args[7], 10) catch usage();
@@ -540,7 +548,7 @@ fn loadVk(a: std.mem.Allocator, path: []const u8) !S.Vk {
 /// public inputs (the forest, one block proof per size key, the circuit programs in this binary) by
 /// `chainproof setup-vks`, byte for byte.
 const PinnedVk = struct { name: []const u8, bytes: []const u8 };
-const VkKind = enum { block, tree, root, join, set, seal };
+const VkKind = enum { block, tree, root, join, set, seal, sealroot };
 const pinned_vks = struct {
     const block = [_]PinnedVk{};
     const tree = [_]PinnedVk{
@@ -569,6 +577,12 @@ const pinned_vks = struct {
         .{ .name = "vk/epoch/seal-935001-972500.vk", .bytes = @embedFile("vk:epoch/seal-935001-972500") },
         .{ .name = "vk/epoch/sealt-935001-972500.vk", .bytes = @embedFile("vk:epoch/sealt-935001-972500") },
     };
+    // SEAL-ROOT (issue #2): the root over the SEAL-T seal above, for upstream's Cairo circuit verifier
+    // (proving@5a7c5ed): `prove-seal-root` wrote it on 2026-12-01 (sha256 `1fac46353830c5b1…`, root
+    // circuit hash `6d9f1653…`), `setup-seal-root` remakes it byte for byte.
+    const sealroot = [_]PinnedVk{
+        .{ .name = "vk/epoch/sealroot-935001-972500.vk", .bytes = @embedFile("vk:epoch/sealroot-935001-972500") },
+    };
 };
 
 fn pinnedOf(kind: VkKind) []const PinnedVk {
@@ -579,6 +593,7 @@ fn pinnedOf(kind: VkKind) []const PinnedVk {
         .join => &pinned_vks.join,
         .set => &pinned_vks.set,
         .seal => &pinned_vks.seal,
+        .sealroot => &pinned_vks.sealroot,
     };
 }
 
@@ -2024,6 +2039,53 @@ fn setupSealVk(gpa: std.mem.Allocator, a: std.mem.Allocator, out: []const u8, ch
     std.debug.print("seal VK remade: trace 2^{d} ({d:.1}s); {s}\n", .{ seal_vk.trace_log, secs(timer.lap()), if (pinned) "it equals the pinned one" else "it is NOT a pinned one" });
 }
 
+const SR = sb.recursion.seal_root;
+
+/// `prove-seal-root <sealvk> <seal-<to>.bin> <out-dir>` (SEAL-ROOT, issue #2): the seal proof, accepted
+/// only under its pinned VK (identity, configuration, native verification), wrapped in the root circuit
+/// (`seal_root.zig`: the multiverifier over the seal, at the Cairo verifier's sizes, proved on the root
+/// profile). Writes `<out>/root.proof` (the Cairo verifier's `--arguments-file`), `<out>/root_outputs.json`
+/// (the root's output digest, upstream's file), `<out>/root.json` (the circuit's constants, the identities,
+/// the digests and the expected Cairo output) and `<out>/rootvk.bin`. This checks the seal *proof*, not
+/// its statement: `verify-seal` recomputes the seal's output digest from public data, and a consumer
+/// compares the Cairo verifier's output with `cairo_output` of that digest under the pinned root VK.
+/// `setup-seal-root`: the root VK only, no proof.
+fn sealRoot(gpa: std.mem.Allocator, a: std.mem.Allocator, sealvk_path: []const u8, seal_path: []const u8, out: []const u8, unpinned: bool, do_prove: bool) !void {
+    var timer = try std.time.Timer.start();
+    const tables = try L.Tables.init(gpa);
+    defer tables.deinit(gpa);
+    const svk = try CS.Vk.decode(a, try readPinnedVk(a, .seal, sealvk_path, unpinned));
+    var f = try CS.File.decode(gpa, a, try S.readFile(a, seal_path));
+    defer f.proof.deinit();
+    if ((svk.d != 0) != (f.hdr != null)) return error.WrongSealKind;
+    if (!std.mem.eql(u32, &f.proof.circuit_hash, &svk.id.hash)) return error.WrongCircuit;
+    var shared = try CS.pinnedSharedOf(gpa, &f.proof, &.{svk.id}, svk.fri, svk.trace_log);
+    defer shared.deinit(gpa);
+    const d = try L.verifyCircuit(gpa, tables, &f.proof);
+    std.debug.print("seal proof {s}: the seal VK's circuit, verified; output digest {x} ({d:.1}s)\n", .{ seal_path, wordBytes(d), secs(timer.lap()) });
+    try std.fs.cwd().makePath(out);
+    const vk_out = try std.fmt.allocPrint(a, "{s}/rootvk.bin", .{out});
+    if (!do_prove) {
+        const vk = try SR.setup(gpa, &tables.table, svk.id, &shared);
+        const pinned = try writeVk(a, .sealroot, vk_out, try vk.encode(a));
+        std.debug.print("seal root VK remade: trace 2^{d}, circuit hash {x} ({d:.1}s); {s}\n", .{ vk.trace_log, wordBytes(vk.root.hash), secs(timer.lap()), if (pinned) "it equals the pinned one" else "it is NOT a pinned one" });
+        return;
+    }
+    const p = try SR.prove(gpa, a, tables, &f.proof, svk.id, &shared);
+    std.debug.print("seal root proved: {d} variables, trace 2^{d}, {d} bytes of felts ({d:.1}s)\n", .{ p.n_vars, p.vk.trace_log, p.json.len, secs(timer.lap()) });
+    try S.writeFileAtomic(try std.fmt.allocPrint(a, "{s}/root.proof", .{out}), p.json);
+    var outs: std.Io.Writer.Allocating = .init(a);
+    try outs.writer.writeAll("[");
+    for (p.root_out, 0..) |w, i| try outs.writer.print("{s}{d}", .{ if (i == 0) "" else ",", w });
+    try outs.writer.writeAll("]");
+    try S.writeFileAtomic(try std.fmt.allocPrint(a, "{s}/root_outputs.json", .{out}), outs.written());
+    var consts: std.Io.Writer.Allocating = .init(a);
+    try SR.writeConsts(&consts.writer, &p);
+    try S.writeFileAtomic(try std.fmt.allocPrint(a, "{s}/root.json", .{out}), consts.written());
+    const pinned = try writeVk(a, .sealroot, vk_out, try p.vk.encode(a));
+    std.debug.print("SEAL ROOT {s}/root.proof: root circuit hash {x}{s}; expected Cairo verifier output {any}\n", .{ out, wordBytes(p.vk.root.hash), if (pinned) " (pinned)" else " (not pinned)", SR.cairoOutput(&p.vk, p.seal_out) });
+}
+
 fn pathIn(a: std.mem.Allocator, steps: []const HT.Step) !CS.PathIn {
     const sibs = try a.alloc([8]u32, steps.len);
     const sides = try a.alloc(bool, steps.len);
@@ -2112,6 +2174,13 @@ fn verifySeal(gpa: std.mem.Allocator, a: std.mem.Allocator, vk_path: []const u8,
         std.debug.print("  start set after block {d}: Core's assumeUTXO hash_serialized\n", .{an.height});
     };
     std.debug.print("VERIFIED blocks {d}..{d} as one sealed proof: the coin set after block {d} is {d} coins\n", .{ v.open.a, v.open.b, to, v.open.count });
+    const sd = CS.sealOut(&v.open);
+    std.debug.print("  seal output digest {x}\n", .{wordBytes(sd)});
+    for (pinnedOf(.sealroot)) |pr| {
+        const rvk = SR.Vk.decode(pr.bytes) catch continue;
+        if (!std.meta.eql(rvk.seal, seal_vk.id)) continue;
+        std.debug.print("  Cairo verifier output expected for the root proof ({s}): {any}\n", .{ pr.name, SR.cairoOutput(&rvk, sd) });
+    }
     std.debug.print("  total amount     {d} sat\n  highest coin at  {d}\n  Merkle root      {x}\n  hash_serialized  {x}  (Core's HASH_SERIALIZED of this set)\n", .{ v.open.amount, v.open.max_height, wordBytes(v.open.mroot), v.hash });
     return .{ .to = to, .count = v.open.count, .amount = v.open.amount, .hash = v.hash, .max_height = v.open.max_height, .tip = v.open.t, .t = t_words, .n_headers = n_headers };
 }

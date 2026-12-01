@@ -4,11 +4,11 @@ Rewritten at the end of every session; see [README.md](README.md#ending-a-sessio
 If `HEAD at last update` doesn't match `git log -1`, this file is stale:
 follow step 5 of [starting a session](README.md#starting-a-session-pick-up-work).
 
-- **Updated:** 2026-11-24 (sessions 46 to 48 (TIERS-GEN, the `early` profile, the costed plan of the run from genesis): what a run from genesis needs. A real time lock proved; ANC-PRE-CSV (D-060); the recursion delivers `epoch_systems_coreS`'s hypotheses (`Circuit/RecCtx.lean`); the `tight` size profile (D-061))
-- **HEAD at last update:** this session's commit on branch `connect-rules` (after b319bfb, which is `main` and pushed)
-- **Branches:** `main` = c83ddb1 (pushed): the AIRs of the published proofs. `connect-rules` (pushed to b95fe45; this session's commit is local): CONNECT-RULES steps 2–5, ANC-PRE-CSV, `tight`; its AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
+- **Updated:** 2026-12-01 (session 50: SEAL-ROOT, GitHub issue #2: the seal wrapped in a root proof that upstream's unmodified Cairo circuit verifier accepts; D-063 accepted, issue #2 commented and closed, `connect-rules` pushed). Sessions 49b/49c (GPU-UTIL, the genesis rehearsal) are in log.md; the A–D items below are as of session 48 apart from the rehearsal, which is done
+- **HEAD at last update:** this session's commit on branch `connect-rules` (pushed)
+- **Branches:** `main` = c83ddb1 (pushed): the AIRs of the published proofs. `connect-rules` (pushed, with this session's commit): CONNECT-RULES steps 2–5, ANC-PRE-CSV, `tight`, `early`, the rehearsal, SEAL-ROOT; its AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
 - **Current milestone:** M3 (block data and UTXO set). M1 and M2 done.
-- **Current item:** WEB-MEMBER is live as an unannounced preview at https://starknet-innovation.github.io/starked-bitcoin/ (set file and index on Cloudflare R2, r2.dev URL; [web/README.md](../../web/README.md) "Live deployment"). Open: custom domain for the bucket, external review before announcing. TIP-ITER not started. NODE-BOOT step 1 done: `chainproof verify-snapshot` ([node-boot.md](../guides/node-boot.md)); Core's `dumptxoutset` at 972,500 VERIFIED against the seal on the node.
+- **Current item:** SEAL-ROOT done (2026-12-01, [chain-seal.md § SEAL-ROOT](../design/chain-seal.md#the-root-proof-for-the-cairo-verifier-seal-root-d-063)): `prove-seal-root` over the mainnet SEAL-T seal, accepted by upstream's `stwo_circuit_verifier` at `proving@5a7c5ed` (`scarb execute`), root VK pinned (`vk/epoch/sealroot-935001-972500.vk`). WEB-MEMBER is live as an unannounced preview at https://starknet-innovation.github.io/starked-bitcoin/ (set file and index on Cloudflare R2, r2.dev URL; [web/README.md](../../web/README.md) "Live deployment"). Open: custom domain for the bucket, external review before announcing. TIP-ITER not started. NODE-BOOT step 1 done: `chainproof verify-snapshot` ([node-boot.md](../guides/node-boot.md)); Core's `dumptxoutset` at 972,500 VERIFIED against the seal on the node.
   SEAL-T (D-052, accepted) is proved on mainnet and the test chain, pinned, and composed in Lean
   (`sealT_soundW`) with the header tree's MMR shape now proven (`Circuit/HeaderShape.lean`).
 
@@ -26,7 +26,7 @@ including the seal's composed statement (`seal_soundW`); trusted items in [verif
 
 ## Next step (concrete)
 
-**Owner's order (2026-11-19): A–D below come before items 0–3.**
+**Owner's order (2026-11-19): A–D below come before items 0–3.** SEAL-ROOT (issue #2) was done on the owner's request of 2026-12-01 ahead of that order; what it leaves open is under item 2 (STARKNET-PATH).
 
 A. CONNECT-RULES ([connect-rules.md](../design/connect-rules.md)), on branch `connect-rules`. Steps 1–5 are built, proven in Lean and device-checked. Session 46 added what a run from genesis needs (connect-rules.md, "After step 4"): three real time-locked blocks proved (test on block 947,544); `block_anc` from height 11 (D-060); `RecCR.forest_epochCW` (`lean/StarkedAir/Circuit/RecCtx.lean`): the recursion delivers every block hypothesis of `epoch_systems_coreS`. **Owner's direction (2026-11-23): the goal is a proof from genesis; no re-prove yet.** **Next step:** the owner's decisions on [genesis-run.md](../design/genesis-run.md) (the costed plan: about $1,650–2,650, 262 H100-hours of block proofs). If go: the rehearsal first (one small epoch end to end on the new AIRs: leaf circuits for the four profiles, tree, root, join, set pass in the new format, seal), which also re-times the trees. Open limits: SET-TIME (snapshot starts only), heights 0–10 (D-060), REC-CORE (one theorem from the seal to the rules).
 B. SNAP-HASH: [snapshot-hash.md](../design/snapshot-hash.md) is drafted. The Delving follow-up, posted by the owner on 2026-11-20 (draft: `~/Workshop/prove-any-chain/delving-3070-reply3.md`: cost split, the SHA-256/Blake2s correction, the hash proposal). No circuit work before a reaction.
@@ -38,12 +38,13 @@ D. The proof run: the owner wants the run from genesis (2026-11-23), not started
    the header chain from `data/store/mainnet-to-972502.sbchain` (PROOF-STORE `--from`), new block proofs
    and an epoch from 972,501, rejoin (`prove-chain`), the next set pass, `prove-seal --paths 32`; estimate
    compute first (block proofs: [gpu-route] figures in [gpu-cuda.md](../design/gpu-cuda.md)).
-2. NODE-BOOT step 2: a Core patch that loads a seal-attested snapshot (`validation.cpp` `PopulateAndValidateSnapshot` checks the hash against `chainparams` `m_assumeutxo_data`) and skips background validation (D-053, owner 2026-11-13); release after external review. STARKNET-PATH is backlog.
+2. NODE-BOOT step 2: a Core patch that loads a seal-attested snapshot (`validation.cpp` `PopulateAndValidateSnapshot` checks the hash against `chainparams` `m_assumeutxo_data`) and skips background validation (D-053, owner 2026-11-13); release after external review. STARKNET-PATH is backlog; it waits for a Starknet verifier for stwo (owner, 2026-12-01: a separate project; use it here once built). Open after SEAL-ROOT: the native checks of `verify-seal` (chain-seal.md § "What stays native for SEAL-T") in Cairo or in-circuit, and a Lean statement for the root step.
 3. Backlog: SET-VK-SETUP, profile `verify-seal`/`verify-chain` on the node.
 
 ## In flight
 
-- Nothing uncommitted after this session's commit except `AGENTS.md` (not the agent's change). No pod is running. The work tree is on branch `connect-rules`. **Running on the node (2026-11-24):** `/data/replay/needsrun/drv.sh`, the pass over every height 492,993–935,000 (the 1-in-10 sample is done and fetched: `data/survey/needs-493k-935k-sample.csv`); about 9 hours from 17:13 UTC, low priority, resumable; output `needsrun/drv/w*.csv`. Afterwards `/data/replay/needsrun/` (the needs csv, logs) and `/data/replay/{replay-needs,needs_run.sh}` can be deleted.
+- Nothing uncommitted after this session's commit except `AGENTS.md` (not the agent's change) and `zig-out-arm/` (untracked build output, not the agent's).
+- SEAL-ROOT on the Mac (gitignored `data/`): `data/sealroot972/` (`root.proof`, `root.json`, `root_outputs.json`, `rootvk.bin`, `prove.log`; the mainnet root), `data/upstream/proving/` (upstream clone at `5a7c5ed`; its `stwo_cairo_verifier` is the Cairo verifier `scripts/verify_seal_root.sh` runs). No pod is running. The work tree is on branch `connect-rules`. **Running on the node (2026-11-24):** `/data/replay/needsrun/drv.sh`, the pass over every height 492,993–935,000 (the 1-in-10 sample is done and fetched: `data/survey/needs-493k-935k-sample.csv`); about 9 hours from 17:13 UTC, low priority, resumable; output `needsrun/drv/w*.csv`. Afterwards `/data/replay/needsrun/` (the needs csv, logs) and `/data/replay/{replay-needs,needs_run.sh}` can be deleted.
 - On the node: `/data/bitcoin/utxo-972500.dat` (Core snapshot, 9.4 GB), `~/snap/` (arm64 `chainproof`, seal inputs, `dump.sh`, `dump.log`); keep for NODE-BOOT step 2, delete after. Also in `~/snap/`: `survey`, `survey2`, `survey3`, `pack.py`, `needs.csv`, `bip68.csv`, `rules.csv`, `tlcheck.py`, `tlcheck.out` (sessions 39 and 40's measurements; can be deleted, `needs.csv` is the input of `scripts/tier_search.py`).
 - Mainnet seal inputs and outputs on the Mac under `data/seal972/` (gitignored `data/`): `out/` (D-051
   seal), `outT/` (SEAL-T seal, `sealvk.bin`, copies of the chain file and join VK), `outTamper/` (tamper
@@ -108,6 +109,12 @@ zig-out/bin/chainproof verify-seal data/store/mainnet-q70-p26-l20.vk data/store/
 # expect: "seal VK …: pinned (vk/epoch/sealt-935001-972500.vk)" and "VERIFIED blocks 935001..972500 as one sealed proof"
 zig-out/bin/chainproof setup-seal-vk /tmp/sealvkT data/seal972/outT/chain-972500.bin vk/epoch/join-935001-972500.vk data/seal972/passes/s972500 --paths 32 data/store/mainnet-q70-p26-l20.vk
 # expect: "seal VK remade: trace 2^24 (…); it equals the pinned one"
+
+# SEAL-ROOT (D-063): the root proof through upstream's unmodified Cairo verifier, its output against verify-seal's (inputs under data/, see "In flight"):
+scripts/verify_seal_root.sh data/sealroot972/root.proof data/upstream/proving/stwo_cairo_verifier data/store/mainnet-q70-p26-l20.vk data/store/mainnet-to-972502.compact.sbchain data/seal972/outT data/seal972/e945:945000:935001:none data/seal972/e972:972500:945001:none
+# expect: "Cairo verifier: accepted, 5,356,684 steps" and "SEAL ROOT ACCEPTED"
+zig-out/bin/chainproof setup-seal-root data/seal972/outT/sealvk.bin data/seal972/outT/seal-972500.bin /tmp/sealroot
+# expect: "seal root VK remade: trace 2^23 …; it equals the pinned one"
 
 python3 ~/.claude/skills/document/scripts/check_docs.py .   # expect: 0 errors outside data/ (it also scans the gitignored data/core-src, Core's own broken links)
 # Optional, slow (~15 min): .venv-fv/bin/python scripts/air_z3.py all --bv

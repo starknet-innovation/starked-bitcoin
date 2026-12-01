@@ -1,6 +1,6 @@
 # The chain seal: one proof for the chain of epochs and its coin sets
 
-Status: current · Updated: 2026-11-04 · Owner files: `lean/StarkedAir/Circuit/ChainSeal.lean`, `src/recursion/chain_seal.zig`, `src/bin/chainproof.zig` (`prove-seal`, `verify-seal`)
+Status: current · Updated: 2026-12-01 · Owner files: `lean/StarkedAir/Circuit/ChainSeal.lean`, `src/recursion/chain_seal.zig`, `src/recursion/seal_root.zig`, `src/bin/chainproof.zig` (`prove-seal`, `verify-seal`, `prove-seal-root`)
 
 This document answers: what the seal circuit checks, what it outputs, what its verifier still does
 natively, how it is proved and verified, and what its soundness statement is.
@@ -196,6 +196,106 @@ most `D` steps, `nH ≤ 2^31`; and the header plan: the root key is `planTree lo
 The header tree's MMR shape was a trusted hypothesis (`MmrT`) until 2026-11-09; it is now proven
 (`Circuit/HeaderShape.lean`): the recursion carries its shape (`PubValidS`), and over an aligned plan the
 recursion's tree is the canonical MMR (`planTree_fill`, via `Spec.Mmr.fold_eq_mmr`).
+
+## The root proof for the Cairo verifier (SEAL-ROOT, D-063)
+
+Status 2026-12-01: built, proved on mainnet, accepted by upstream's Cairo verifier, root VK pinned. GitHub
+issue #2.
+
+**Why.** The seal is proved on the internal recursion profile (`Blake2sM31MerkleChannel`, serialized
+for an in-circuit verifier). Upstream's Cairo circuit verifier (`stwo_circuit_verifier`,
+`stwo_cairo_verifier/crates/circuit_verifier` of `starkware-libs/proving` at `5a7c5ed`, the revision
+stwo-zig ports) reads only the **root format**, the one upstream's trees end with. This step is needed
+before the seal can be verified in Cairo (backlog STARKNET-PATH).
+
+**What.** One more circuit, `seal_root.zig`: stwo-zig's multiverifier over **one** child, the seal
+proof. It verifies the seal in-circuit and outputs `blake2s(seal circuit_hash ‖ seal output digest)`. It is padded
+to the component sizes upstream's Cairo verifier hardcodes (`multiverifier_consts.cairo`
+`COMPONENT_LOG_SIZES`: eq 20, qm31_ops 23, triple_xor 20, m31_to_u32 21, blake_g_gate 23). It is proved on
+the root profile (`Blake2sMerkleChannel`: plain Blake2s Fiat-Shamir and Merkle), and the proof is
+converted to the verifier's felt252 stream (stwo-zig `cairo_verifier_proof.prepare`). Upstream's verifier
+is used **unmodified**.
+
+**FRI configuration.** At `5a7c5ed`, the Cairo verifier pins `circuit_fri_config()`: 70 queries,
+blowup 1, 26 PoW bits, fold step 4, last layer 0 (96 bits; from
+`circuit_registry_definitions/production/circuit_fri_config.json`). This is also the seal's own
+configuration (`BT.circuitFri`). Issue #2 named blowup 3, 24 queries and 24 PoW bits
+(`cairo_verifier_root_fri_params`). No such parameters exist at `5a7c5ed`, and its verifier rejects
+any other configuration (`assert!(fri_config == circuit_fri_config())`), so the root uses the pinned one.
+
+**One child, not two.** Upstream's single-leaf root folds its leaf with itself (`reduce_root_single`,
+output over both copies). One child gives the output issue #2 asks for, and a smaller circuit. The
+multiverifier takes any number of children. The Cairo verifier fixes only the output count (8), not the
+number of children.
+
+**What the Cairo verifier checks and returns.** It pins the FRI configuration, the component sizes and
+the preprocessed column layout (which follows from the sizes). It does **not** pin a circuit: it
+recomputes the circuit hash from the proof's preprocessed root and returns
+`blake2s(circuit_hash ‖ output words)`. So a consumer checks the output against pinned identities:
+
+```
+cairo_output = blake2s(root circuit_hash ‖ blake2s(seal circuit_hash ‖ D))
+```
+
+Here `D` is the seal's output digest, which `verify-seal` recomputes from public data (`sealMsgT`, as
+before). The root VK (`SBSROOTV`, `vk/epoch/sealroot-935001-972500.vk`, sha256 `1fac46353830c5b1…`) holds
+the seal identity it wraps (the SEAL-T VK's preprocessed root and circuit hash), the root's identity
+(preprocessed root, circuit hash `6d9f1653eab20bf0…`), its component log sizes and trace log, and the FRI
+configuration. The root's identity depends on the seal's verifier configuration (its preprocessed column
+sizes and PCS configuration), not on the seal's identity: the multiverifier guesses the child's
+preprocessed root. So the root VK names the seal identity, and the output binds it. `setup-seal-root`
+remakes the root VK from the pinned seal VK and the seal proof's configuration, with no proof. It
+equals the pinned one byte for byte.
+
+**What stays native for SEAL-T** (issue #2's open question). After SEAL-T, `verify-seal` still does
+these natively, all of them hashing or arithmetic on public data:
+- the header chain's plan and root key (`store.rootExpect`);
+- the epoch children's positions and keys from the pinned tree VKs;
+- the joins replayed for the join's key and `acc` (`EJ.replay`);
+- the set keys from the pinned set VK and each pass's segment count;
+- the sets' facts: `SS.finish` to Core's `hash_serialized`, and the digests the join opens to;
+- each path's sides and length from the positions and the header count (`pathPubs`);
+- the minimum-work check on the chainwork;
+- Core's assumeUTXO anchor;
+- the digest `D` itself.
+
+A verifier that sees only the root proof gets `D`'s binding, not these checks. It must redo them from
+public data (a Cairo port of `expectedT` and `sealMsgT`, including the SHA-256 finish), or trust whoever
+ran `verify-seal`. Folding them into a circuit is open (STARKNET-PATH).
+
+**Files and commands.**
+- `chainproof prove-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]` accepts the seal proof only
+  under its pinned VK (identity, PCS configuration, native verification). It checks the root circuit
+  is satisfied, that its output equals the native `blake2s(seal hash ‖ D)` and that its identity equals
+  setup's, then proves it. It writes:
+  - `root.proof`: the felt stream, the `--arguments-file`;
+  - `root_outputs.json`: the root's output digest, upstream's file;
+  - `root.json`: the FRI configuration, the component and preprocessed column log sizes, the trace log,
+    both identities, `D`, the root output and the expected Cairo output, as u32 words and hex;
+  - `rootvk.bin`.
+- `chainproof setup-seal-root …`: the root VK only.
+- `verify-seal` prints `D` and, for each pinned root VK that names the seal's VK, the Cairo output it
+  expects.
+- `scripts/verify_seal_root.sh <root.proof> <stwo_cairo_verifier dir> <verify-seal args…>`: runs
+  `verify-seal` and `scarb execute` of the unmodified upstream verifier, and accepts only when the
+  outputs are equal. The upstream workspace is cloned at `5a7c5ed` under the gitignored
+  `data/upstream/proving`. Scarb 2.22.0 builds it; upstream's `.tool-versions` says 2.18.0.
+
+**Measured** (M4 Pro, 24 GB; 2026-12-01):
+
+| Seal | Root: variables | Trace | Prove | Peak memory | `root.proof` | Cairo verifier |
+|---|---|---|---|---|---|---|
+| mainnet 935,001–972,500, SEAL-T (2^24) | 45,070,148 | 2^23 | 30.6 s | 20.7 GB footprint, 12.4 GB RSS | 1,523,003 bytes (95,917 felts) | accepted, 5,356,684 steps, 1.3 s |
+| rehearsal 0–3,999 from genesis, `--unpinned` | 45,070,148 | 2^23 | 57.6 s | 20.7 GB footprint | 1,518,099 bytes | accepted, 5,342,690 steps |
+
+Setup (no proof) fits for the test chain's seals too (2^24, and the old SEAL-T one at 2^25). Tampers:
+one felt changed in the output limbs, mid-proof or in the last FRI layer, and each run fails an `ASSERT_EQ`
+in the Cairo verifier. A seal that no pinned root VK names (the D-051 seal) is rejected by the script.
+
+**Trust.** See [verification.md](../reference/verification.md) "The seal root". This adds no Lean
+theorem: the root is a multiverifier node, and its trust (that a proof accepted under the root's
+circuit hash runs the multiverifier over a seal proof of the named identity with output `D`) is stated,
+not proven, like the seal's `TC`.
 
 ## The fold as first planned (2026-11-04)
 

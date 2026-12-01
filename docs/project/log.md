@@ -20,6 +20,41 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-01 — SEAL-ROOT: the seal as a root proof that upstream's Cairo verifier accepts (session 50)
+Who: Claude (agent, Opus 5.5); owner: "go for it. Implement the whole thing, start to finish" (GitHub issue #2)
+Roadmap: SEAL-ROOT → done (D-063 accepted: owner, "Comment on #2, close it and push"); STARKNET-PATH: waits for a Starknet verifier for stwo (owner)
+Done:
+- `src/recursion/seal_root.zig`: the root circuit (stwo-zig's multiverifier over one child, the seal),
+  padded to upstream's Cairo verifier sizes, proved on the root profile, converted to the felt252
+  stream; the root VK (`SBSROOTV`); the native digests (`rootOut`, `cairoOutput`); `root.json`.
+- `chainproof prove-seal-root`, `setup-seal-root`; `verify-seal` prints the seal's output digest and the
+  Cairo output expected under each pinned root VK naming its seal. `scripts/verify_seal_root.sh`.
+- Mainnet root proved and its VK pinned (`vk/epoch/sealroot-935001-972500.vk`, build.zig, the
+  pinned list); docs: chain-seal.md § SEAL-ROOT (with the answer to the issue's open question),
+  verification.md, decisions D-063, roadmap, status.
+Evidence:
+- `prove-seal-root` on `data/seal972/outT` (M4 Pro): 45,070,148 variables, trace 2^23, 30.6 s, 20.7 GB
+  peak footprint, 1,523,003-byte `root.proof`.
+- `scarb --profile proving execute -p stwo_circuit_verifier --features qm31_opcode` (upstream at
+  5a7c5ed, unmodified, Scarb 2.22.0): accepted, 5,356,684 steps; output 3219793023 1966129826
+  2527761517 1132058045 2781552869 3986056734 650892656 3010439884, equal to `verify-seal`'s expected
+  value; `scripts/verify_seal_root.sh` prints "SEAL ROOT ACCEPTED". Upstream's own golden root also accepted (baseline).
+- Tampers (one felt: an output limb, mid-proof, last FRI layer): each fails an `ASSERT_EQ` in the Cairo
+  verifier. The D-051 seal through the script: "no pinned root VK names this seal's VK".
+- The genesis rehearsal's seal (0–3,999, `--unpinned`): root 57.6 s, accepted (5,342,690 steps), output
+  as expected. Setup fits for the test chain's seals (2^24 and the old 2^25 SEAL-T).
+- `setup-seal-root` remakes the pinned root VK byte for byte. `zig build test -Dtest-filter=seal`: 5/5.
+  Full suite `zig build test -Doptimize=ReleaseFast`: 159/161 passed, 2 skipped. `lake build`: completed (no Lean change).
+Problems / lessons:
+- Issue #2's FRI parameters (blowup 3, 24 queries, 24 PoW bits, "cairo_verifier_root_fri_params") do not
+  exist at `5a7c5ed`; its verifier asserts the production configuration (70/1/26, fold 4). Read the
+  pinned revision before taking a spec's parameters (D-063).
+- The local `~/Workshop/provably_fast/proving` clone is a fork without 5a7c5ed; upstream was cloned
+  fresh into `data/upstream/proving`.
+- `starter.py init` (the owner's hygiene toolkit) was approved by the owner but blocked by the agent's
+  permission classifier; not run.
+Next: A–D as before (status.md). STARKNET-PATH waits for the Starknet verifier for stwo.
+
 ## 2026-11-25/27 — Rehearsal: blocks 0–3999 from genesis sealed on GPUs, new AIRs (session 49c)
 Who: Claude (agent; Fable 5.2, then Opus 5.5); owner: "1. Push 2. Yes" (push; the rehearsal), then "yes" (restart)
 Roadmap: GENESIS-PLAN prerequisite 1 (rehearsal) done

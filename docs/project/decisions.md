@@ -764,3 +764,24 @@ Cost: a fourth family of leaf circuits and VKs. No Lean change (`SizeOk` covers 
 Rejected: a fifth profile (walk at L−3, msg at L−1): about 2 more points.
 Not done: a GPU timing of `early`.
 To undo: remove the enum value; `auto` then chooses as before.
+
+### D-063 — SEAL-ROOT: the seal's root proof for upstream's Cairo verifier
+Date: 2026-12-01 · By: agent (Claude), on the owner's request (GitHub issue #2; "Implement the whole thing, start to finish") · Status: **accepted** (owner, 2026-12-01: "Comment on #2, close it and push"); applied on branch `connect-rules`
+Decision: the seal is wrapped in a one-child multiverifier (`src/recursion/seal_root.zig`) proved on
+the root profile (`Blake2sMerkleChannel`). It is padded to the component sizes upstream's Cairo verifier
+hardcodes at `proving@5a7c5ed` and proved under the FRI configuration that verifier pins (70 queries,
+blowup 1, 26 PoW bits, fold 4; the seal's own), and written as its felt252 stream. Its output is
+`blake2s(seal circuit_hash ‖ D)`. Upstream's `stwo_circuit_verifier` accepts it unmodified and returns
+`blake2s(root circuit_hash ‖ that)`. The root VK (`vk/epoch/sealroot-935001-972500.vk`) names the seal
+identity it wraps; `setup-seal-root` remakes it.
+Why: one child gives issue #2's output and a smaller circuit than upstream's self-fold. Padding to
+upstream's production sizes avoids a modified Cairo verifier, so the deliverable is "upstream's
+binary accepts it". Mainnet's root is 2^23 rows, 30.6 s and 20.7 GB on the Mac.
+Deviation from issue #2: the issue asked for blowup 3, 24 queries and 24 PoW bits
+(`cairo_verifier_root_fri_params`). Those do not exist at `5a7c5ed`, whose verifier asserts the
+production configuration. If a later upstream revision moves the root to those parameters, the root
+VK changes (FRI configuration, and so the identity) and the Cairo constants are regenerated from
+`root.json`.
+Not done: a Lean statement for the root step (its trust is stated in verification.md); folding
+`verify-seal`'s native checks into a circuit (STARKNET-PATH).
+To undo: remove `seal_root.zig`, the two commands and the pinned root VK; the seal is unchanged.

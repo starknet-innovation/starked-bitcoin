@@ -52,6 +52,7 @@ pub const recursion = struct {
     pub const epoch_root = @import("recursion/epoch_root.zig");
     pub const epoch_join = @import("recursion/epoch_join.zig");
     pub const chain_seal = @import("recursion/chain_seal.zig");
+    pub const seal_root = @import("recursion/seal_root.zig");
 };
 pub const air = struct {
     pub const ir = @import("air/ir.zig");
