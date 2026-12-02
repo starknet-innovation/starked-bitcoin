@@ -154,10 +154,7 @@ pub fn main() !void {
         var max_log: ?u32 = null;
         var i: usize = 6;
         while (i + 1 < args.len) : (i += 2) {
-            if (std.mem.eql(u8, args[i], "--from")) from = args[i + 1]
-            else if (std.mem.eql(u8, args[i], "--segments")) max_segments = try std.fmt.parseInt(usize, args[i + 1], 10)
-            else if (std.mem.eql(u8, args[i], "--max-log")) max_log = try std.fmt.parseInt(u32, args[i + 1], 10)
-            else usage();
+            if (std.mem.eql(u8, args[i], "--from")) from = args[i + 1] else if (std.mem.eql(u8, args[i], "--segments")) max_segments = try std.fmt.parseInt(usize, args[i + 1], 10) else if (std.mem.eql(u8, args[i], "--max-log")) max_log = try std.fmt.parseInt(u32, args[i + 1], 10) else usage();
         }
         if (i != args.len) usage();
         return prove(gpa, a, args[2], args[3], try std.fmt.parseInt(usize, args[4], 10), args[5], from, max_segments, max_log);
@@ -2242,10 +2239,22 @@ fn verifySnapshot(gpa: std.mem.Allocator, a: std.mem.Allocator, snap_path: []con
     const got = try SNAP.scan(gpa, snap_path, f.to);
     std.debug.print("snapshot read: {d} coins, {d} sat, highest coin at {d}, hash_serialized {x} ({d:.1}s)\n", .{ got.count, got.amount, got.max_height, got.hash, secs(timer.lap()) });
     var ok = true;
-    if (got.count != f.count) { std.debug.print("MISMATCH: coin count {d}, proven {d}\n", .{ got.count, f.count }); ok = false; }
-    if (got.amount != f.amount) { std.debug.print("MISMATCH: amount {d} sat, proven {d}\n", .{ got.amount, f.amount }); ok = false; }
-    if (got.max_height != f.max_height) { std.debug.print("MISMATCH: highest coin {d}, proven {d}\n", .{ got.max_height, f.max_height }); ok = false; }
-    if (!std.mem.eql(u8, &got.hash, &f.hash)) { std.debug.print("MISMATCH: hash_serialized {x}, proven {x}\n", .{ got.hash, f.hash }); ok = false; }
+    if (got.count != f.count) {
+        std.debug.print("MISMATCH: coin count {d}, proven {d}\n", .{ got.count, f.count });
+        ok = false;
+    }
+    if (got.amount != f.amount) {
+        std.debug.print("MISMATCH: amount {d} sat, proven {d}\n", .{ got.amount, f.amount });
+        ok = false;
+    }
+    if (got.max_height != f.max_height) {
+        std.debug.print("MISMATCH: highest coin {d}, proven {d}\n", .{ got.max_height, f.max_height });
+        ok = false;
+    }
+    if (!std.mem.eql(u8, &got.hash, &f.hash)) {
+        std.debug.print("MISMATCH: hash_serialized {x}, proven {x}\n", .{ got.hash, f.hash });
+        ok = false;
+    }
     if (!ok) {
         std.debug.print("REJECTED: the snapshot is not the proven set after block {d}\n", .{f.to});
         return error.SnapshotMismatch;

@@ -139,9 +139,9 @@ pub fn main() !void {
         const planned = try plannedArena(gpa, input);
         const sz = circuit.common.finalize.computePaddedSizes(.fromBuilder(&ctx.circuit));
         std.debug.print("k={d} blocks {d}..{d}: {d} vars, trace log {d} (eq {d} qm31_ops {d} m31_to_u32 {d} triple_xor {d} blake_g {d}), last layer {d}, built {d:.1}s, planned arena {d:.2} GiB\n", .{
-            k, from, from + k - 1, ctx.circuit.n_vars, pp.traceLogSize(),
-            log2(sz.eq), log2(sz.qm31_ops), log2(sz.m31_to_u32), log2(sz.triple_xor), log2(sz.blake_g_gate),
-            last_layer, build_s, @as(f64, @floatFromInt(planned)) / (1 << 30),
+            k,           from,              from + k - 1,                                 ctx.circuit.n_vars,  pp.traceLogSize(),
+            log2(sz.eq), log2(sz.qm31_ops), log2(sz.m31_to_u32),                          log2(sz.triple_xor), log2(sz.blake_g_gate),
+            last_layer,  build_s,           @as(f64, @floatFromInt(planned)) / (1 << 30),
         });
         if (plan_only) continue;
         _ = timer.lap();
@@ -164,7 +164,7 @@ pub fn main() !void {
         defer gpa.free(wire);
         const hex = sha(wire);
         std.debug.print("k={d}: GPU proved in {d:.2}s ({d:.3}s per block), verified {d:.2}s, proof {d} bytes sha256 {s}, peak device {d:.2} GiB, resident {}\n", .{
-            k, prove_s, prove_s / @as(f64, @floatFromInt(k)), verify_s, wire.len, hex[0..16],
+            k,                                                                            prove_s,                     prove_s / @as(f64, @floatFromInt(k)), verify_s, wire.len, hex[0..16],
             @as(f64, @floatFromInt(result.verdict.counters.peak_live_bytes)) / (1 << 30), result.verdict.isResident(),
         });
         for (cuda_backend.runtime.telemetry.all_stages) |stage| {

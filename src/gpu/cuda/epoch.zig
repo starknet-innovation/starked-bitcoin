@@ -205,7 +205,8 @@ pub fn main() !void {
     const all = std.mem.bytesAsSlice([80]u8, raw_headers);
     const ep = if (heights_path) |path|
         try ER.loadHeights(a, @alignCast(all), n, dir, try readHeights(a, path))
-    else try ER.load(a, @alignCast(all), n, dir, from, try std.fmt.parseInt(u32, args[3], 10));
+    else
+        try ER.load(a, @alignCast(all), n, dir, from, try std.fmt.parseInt(u32, args[3], 10));
     const fri = if (weak) PF.testFri() else PF.productionFri();
     const airs = try a.create([bs.N_COMP]sb.air.ir.Air);
     airs.* = try bs.parseAirs(a);

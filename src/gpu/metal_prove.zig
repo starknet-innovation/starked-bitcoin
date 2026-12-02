@@ -190,7 +190,7 @@ test "metal: how a shared resident buffer is accounted (footprint vs device allo
     var buffer = try lease.runtime.allocateResidentBuffer(1 << 30);
     defer buffer.deinit();
     const words: [*]u32 = @ptrCast(@alignCast(buffer.contents));
-    @memset(words[0 .. (1 << 28)], 7);
+    @memset(words[0..(1 << 28)], 7);
     const fp1 = (try usage.sample()).current_physical_footprint_bytes.?;
     const dev1 = deviceAllocated(device);
     std.debug.print("1 GiB shared resident buffer, touched: footprint +{d} MB, device allocations +{d} MB\n", .{ (fp1 -| fp0) >> 20, (dev1 -| dev0) >> 20 });

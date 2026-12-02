@@ -75,7 +75,7 @@ pub fn measure(gpa: std.mem.Allocator, dir: []const u8, from: u32, ks: []const u
         const build_s = secs(timer.lap());
         const sz = finalize.computePaddedSizes(.fromBuilder(&ctx.circuit));
         std.debug.print("k={d} (blocks {d}..{d}, L {d}..): {d} vars, built in {d:.1}s; padded log sizes eq {d} qm31_ops {d} m31_to_u32 {d} triple_xor {d} blake_g {d}\n", .{
-            k, from, from + k - 1, files[0].log_size, ctx.circuit.n_vars, build_s,
+            k,           from,              from + k - 1,        files[0].log_size,   ctx.circuit.n_vars,    build_s,
             log2(sz.eq), log2(sz.qm31_ops), log2(sz.m31_to_u32), log2(sz.triple_xor), log2(sz.blake_g_gate),
         });
         if (!prove) continue;

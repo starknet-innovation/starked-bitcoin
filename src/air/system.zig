@@ -274,7 +274,6 @@ pub const LookupReads = struct {
     }
 };
 
-
 /// How the prover evaluates the composition polynomial (the proof bytes are the same).
 pub const Composition = enum {
     /// Our IR interpreter (`component.zig`).
@@ -772,8 +771,7 @@ fn verifyImpl(a: std.mem.Allocator, cfg: rec.Config, parts: []const Part, ext: [
             try core.verifier.verifyBorrowedWithProofCapture(rec.Hasher, rec.MerkleChannel, a, verifiers, &channel, &scheme, &proof.stark, c)
         else
             try core.verifier.verifyWithProofCapture(rec.Hasher, rec.MerkleChannel, a, verifiers, &channel, &scheme, proof.stark, c);
-    } else
-        try core.verifier.verify(rec.Hasher, rec.MerkleChannel, a, verifiers, &channel, &scheme, proof.stark);
+    } else try core.verifier.verify(rec.Hasher, rec.MerkleChannel, a, verifiers, &channel, &scheme, proof.stark);
 }
 
 // ---------------------------------------------------------------- tests

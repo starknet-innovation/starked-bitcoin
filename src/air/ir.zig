@@ -419,10 +419,11 @@ test "every exported AIR re-serializes to Lean's exact text, so its digest is SH
     // transcript is `digest(parse(json))`; byte-identical re-serialization means it is SHA-256 of the
     // file Lean printed (`lake env lean --run Export.lean <name>`), so the statement is bound to it.
     const files = .{
-        "air:add32_chain",      "air:sha256_compress", "air:header_chain",
-        "air:byte_table",       "air:byte_user",       "air:blake2s_compress", "air:blake2s_tree",
-        "air:header_chain_v7",  "air:block_bytes",     "air:block_reader",  "air:block_sha",
-        "air:block_msg",        "air:block_fields",    "air:block_merkle",
+        "air:add32_chain",  "air:sha256_compress", "air:header_chain",
+        "air:byte_table",   "air:byte_user",       "air:blake2s_compress",
+        "air:blake2s_tree", "air:header_chain_v7", "air:block_bytes",
+        "air:block_reader", "air:block_sha",       "air:block_msg",
+        "air:block_fields", "air:block_merkle",
     };
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

@@ -43,7 +43,6 @@ pub fn decommitPlan(
     ) };
 }
 
-
 fn capacityWords(geometry: *const geometry_module.Geometry, queries: usize) !usize {
     var words = try add(1024, try mul(queries, 2));
     for (geometry.trees) |tree| {

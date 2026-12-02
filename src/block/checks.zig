@@ -159,8 +159,8 @@ pub const Ctx = struct {
 pub fn pubs(raw: []const u8, ntx: u32, ctx: Ctx) [8]M31 {
     const m: u32 = if (ctx.ancOn()) ctx.prev_mtp else 0;
     return .{
-        f(raw.len),                    f(ntx),                         f(ctx.height),
-        f(m & 0xffff),                 f(@intFromBool(ctx.bip34())),   f(@intFromBool(ctx.csv())),
+        f(raw.len),                    f(ntx),                       f(ctx.height),
+        f(m & 0xffff),                 f(@intFromBool(ctx.bip34())), f(@intFromBool(ctx.csv())),
         f(@intFromBool(ctx.segwit())), f(m >> 16),
     };
 }

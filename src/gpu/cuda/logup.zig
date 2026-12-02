@@ -705,8 +705,8 @@ const Arguments = struct {
 
     fn pointers(self: *Arguments) [argument_count]?*anyopaque {
         return .{
-            @ptrCast(&self.sources),     @ptrCast(&self.outputs), @ptrCast(&self.pubs),         @ptrCast(&self.powers),
-            @ptrCast(&self.z),           @ptrCast(&self.denominators), @ptrCast(&self.error_flag), @ptrCast(&self.log_size),
+            @ptrCast(&self.sources), @ptrCast(&self.outputs),      @ptrCast(&self.pubs),       @ptrCast(&self.powers),
+            @ptrCast(&self.z),       @ptrCast(&self.denominators), @ptrCast(&self.error_flag), @ptrCast(&self.log_size),
         };
     }
 };

@@ -1028,11 +1028,11 @@ test "set segments: a tampered outgoing value is rejected (each carried part)" {
     try std.testing.expect(try firstViolation(a, &airs, &b) == null);
     try std.testing.expect(try unbalanced(a, &airs, &b) == null);
     const cases = [_]usize{
-        PUB_I_OUT,         PUB_SUM_OUT + 2,          PUB_MAXH_OUT,             PUB_AMT_OUT + 4,           PUB_LAST_OUT + 35,
-        PUB_LAST_OUT + 3,  B2_OUT + 5,               B2_OUT + 16,              B2_OUT + 17,               B2_OUT + 18,
-        SHA_OUT + 9,       SHA_OUT + 16,             SHA_OUT + 17,             SHA_OUT + 18,              PUB_LEN,
-        B2_IN + 3,         SHA_IN + 12,              PUB_SUM_IN,               PUB_AMT_IN,                PUB_MAXH_IN,
-        PUB_I_IN,          PUB_ROOT + 3,             PUB_ROOT + 14,            PUB_HALF,
+        PUB_I_OUT,        PUB_SUM_OUT + 2, PUB_MAXH_OUT,  PUB_AMT_OUT + 4, PUB_LAST_OUT + 35,
+        PUB_LAST_OUT + 3, B2_OUT + 5,      B2_OUT + 16,   B2_OUT + 17,     B2_OUT + 18,
+        SHA_OUT + 9,      SHA_OUT + 16,    SHA_OUT + 17,  SHA_OUT + 18,    PUB_LEN,
+        B2_IN + 3,        SHA_IN + 12,     PUB_SUM_IN,    PUB_AMT_IN,      PUB_MAXH_IN,
+        PUB_I_IN,         PUB_ROOT + 3,    PUB_ROOT + 14, PUB_HALF,
     };
     for (cases) |i| {
         var t = b;

@@ -436,8 +436,7 @@ fn fullrun(gpa: std.mem.Allocator, log_size: u32, mode: []const u8, path: []cons
                 failures += 1;
             };
         } else {
-            const t = sb.air.interp.RowTrace{ .log_size = ls, .pubs = &wit.pubs,
-                .preprocessed = @ptrCast(try air.genPreprocessed(a, ls)), .main = @ptrCast(wit.main) };
+            const t = sb.air.interp.RowTrace{ .log_size = ls, .pubs = &wit.pubs, .preprocessed = @ptrCast(try air.genPreprocessed(a, ls)), .main = @ptrCast(wit.main) };
             if (try sb.air.interp.firstViolation(a, air, t)) |v| {
                 std.debug.print("FAIL constraint {d} at row {d} (segment {d})\n", .{ v.constraint, v.row, h0 });
                 failures += 1;

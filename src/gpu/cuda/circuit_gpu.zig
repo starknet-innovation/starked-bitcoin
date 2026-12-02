@@ -177,4 +177,3 @@ pub fn gpuProve(gpa: std.mem.Allocator, a: std.mem.Allocator, g: *Gpu, ctx: *Con
     };
     return cp;
 }
-

@@ -283,7 +283,7 @@ fn checkSampleOpts(host: *const Host, cat: *const catalog_mod.Catalog, airs: *co
         std.debug.print("cuda witness: mutations (a message word, a Blake2s counter, a message id, a sigop sum, a byte multiplicity) are caught\n", .{});
     }
     std.debug.print("cuda witness: block {d} {s} (L {d}, sha log {d}: {d} compressions; b2s log {d}: {d} blocks): kernels = CPU for block_sha (144), block_b2s (312), block_msg (38), block_walk (71), block_bytes (12){s}; {d} launches, {d} KiB uploaded, {d} ms on the host\n", .{
-        s.ctx.height,                     @tagName(b.profile), b.log_size, plan.sha_log, inputs.compressions.len, plan.b2s_log, inputs.blocks.len,
+        s.ctx.height,                   @tagName(b.profile), b.log_size,                      plan.sha_log,                 inputs.compressions.len, plan.b2s_log, inputs.blocks.len,
         if (pre) " and tree 0" else "", session.launches,    session.context.uploaded / 1024, elapsed / std.time.ns_per_ms,
     });
 }

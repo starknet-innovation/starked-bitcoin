@@ -264,9 +264,9 @@ pub fn generateFrom(allocator: std.mem.Allocator, log_size: u32, headers: []cons
     wordsPubs(pubs[16..32], hashes[headers.len - 1]);
     const last = headers.len - 1;
     const limbs = [_]u32{
-        start.height,         start.prev_nbits_word,                 start.prev_pst_word,
+        start.height,                            start.prev_nbits_word,            start.prev_pst_word,
         start.height + @as(u32, @intCast(last)), headerWordAt(&headers[last], 18), words.e[last * PERIOD + 218],
-        start.window[0], headerWordAt(&headers[last], 17),
+        start.window[0],                         headerWordAt(&headers[last], 17),
     } ++ start.window[1..11].* ++ win[0..10].*;
     for (limbs, 0..) |v, k| {
         pubs[32 + 2 * k] = M31.fromCanonical(v & 0xffff);
@@ -628,8 +628,7 @@ test "block version: BIP34/66/65 minimums enforced on a real segment at height 4
     const p399168 = (try loadHeaders(a, @embedFile("testdata:mainnet_header_399168")))[0];
     const pre = try loadHeaders(a, @embedFile("testdata:mainnet_headers_399989_400000"));
     // The input chainwork is arbitrary here (only consistency is checked).
-    const start = ChainStart{ .work = 1 << 80, .height = 400000, .prev_nbits_word = headerWordAt(&pre[10], 18),
-        .prev_pst_word = headerWordAt(&p399168, 17), .window = try windowOf(a, @embedFile("testdata:mainnet_headers_399989_400000")) };
+    const start = ChainStart{ .work = 1 << 80, .height = 400000, .prev_nbits_word = headerWordAt(&pre[10], 18), .prev_pst_word = headerWordAt(&p399168, 17), .window = try windowOf(a, @embedFile("testdata:mainnet_headers_399989_400000")) };
     const wit = try generateFrom(a, 14, hs, start);
     try std.testing.expectEqual(null, try checkSatisfied(a, air, 14, wit));
     // Tampering is caught: a height flag, a version-slack bit, the carry.

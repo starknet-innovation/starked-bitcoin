@@ -513,11 +513,13 @@ const ReadTable = struct {
 
     fn get(src: Source, c: *const Component, tree: u8, local: u32, offset: i32) !Resolved {
         return switch (src) {
-            .whole => |w| .{ .values = w[local + switch (tree) {
-                0 => @as(usize, 0),
-                1 => c.air.n_preprocessed,
-                else => c.air.n_preprocessed + c.air.n_main,
-            }] },
+            .whole => |w| .{ .values = w[
+                local + switch (tree) {
+                    0 => @as(usize, 0),
+                    1 => c.air.n_preprocessed,
+                    else => c.air.n_preprocessed + c.air.n_main,
+                }
+            ] },
             .tiling => |t| try t.resolve(t.ctx, tree, local, offset),
         };
     }

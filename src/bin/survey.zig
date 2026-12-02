@@ -197,11 +197,11 @@ pub fn main() !void {
         }
         const rep = sys.sizeReport(sh.needs);
         try w.print("{d},{d},{s},{d},{d},{d},{d},{s},{s},{d},", .{
-            height,                                                     rep.sized.L,
-            @tagName(rep.sized.profile),                                raw.len,
-            undo.len,                                                   sh.ntx,
-            rep.uniform_L,                                              if (rep.binding) |i| sys.names[i] else "floor",
-            if (rep.misfit) |i| sys.names[i] else "",                   @intFromBool(rep.covered),
+            height,                                   rep.sized.L,
+            @tagName(rep.sized.profile),              raw.len,
+            undo.len,                                 sh.ntx,
+            rep.uniform_L,                            if (rep.binding) |i| sys.names[i] else "floor",
+            if (rep.misfit) |i| sys.names[i] else "", @intFromBool(rep.covered),
         });
         if (arenaBytes(rep.sized.L, rep.sized.profile)) |b|
             try w.print("{d:.2}\n", .{@as(f64, @floatFromInt(b)) / (1 << 30)})

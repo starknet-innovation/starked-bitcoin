@@ -211,9 +211,8 @@ fn gpuProve(gpa: std.mem.Allocator, a: std.mem.Allocator, g: *Gpu, label: []cons
     stats.preprocess_s = secs(timer.lap());
     const sz = finalize.computePaddedSizes(.fromBuilder(&ctx.circuit));
     std.debug.print("{s}: {d} vars, trace log {d} (eq {d} qm31_ops {d} m31_to_u32 {d} triple_xor {d} blake_g {d}), fri fold {d} last layer {d}, planned arena {d:.2} GiB, pad+check+preprocess {d:.1}s, host peak RSS {d:.1} GiB\n", .{
-        label,                    ctx.circuit.n_vars, stats.trace_log, log2(sz.eq), log2(sz.qm31_ops), log2(sz.m31_to_u32), log2(sz.triple_xor), log2(sz.blake_g_gate),
-        fri.fold_step,            fri.log_last_layer_degree_bound,
-        gib(stats.planned),       stats.preprocess_s, rssGib(),
+        label,         ctx.circuit.n_vars,              stats.trace_log,    log2(sz.eq),        log2(sz.qm31_ops), log2(sz.m31_to_u32), log2(sz.triple_xor), log2(sz.blake_g_gate),
+        fri.fold_step, fri.log_last_layer_degree_bound, gib(stats.planned), stats.preprocess_s, rssGib(),
     });
     if (g.plan_only) return null;
 

@@ -241,7 +241,6 @@ pub fn deriveCanonical(allocator: std.mem.Allocator, bundle: composition.Bundle,
     };
 }
 
-
 const Counts = struct {
     sources: usize,
     placements: usize,

@@ -148,12 +148,13 @@ pub fn generate(a: std.mem.Allocator, log_size: u32, in: In) !Out {
     var nonce: [32]u8 = [_]u8{0} ** 32;
     if (hc) @memcpy(&nonce, raw[in.tx0.w + 2 ..][0..32]);
     const consts = [_]struct { c: usize, v: u32 }{
-        .{ .c = A0, .v = a0 },                      .{ .c = SEG0, .v = seg0 },               .{ .c = W0, .v = in.tx0.w },
-        .{ .c = L0, .v = in.tx0.l },                .{ .c = WT, .v = in.chk.w },             .{ .c = NSEG, .v = in.chk.nseg },
-        .{ .c = HASC, .v = @intFromBool(in.chk.commit != null) }, .{ .c = SIGS, .v = in.sigops }, .{ .c = SIGA, .v = in.siga }, .{ .c = W20T, .v = in.chk.w20 }, .{ .c = PAR, .v = sig_par }, .{ .c = CPOS, .v = cpos },
-        .{ .c = CLEN, .v = clen },                  .{ .c = CLO, .v = cutoff & 0xffff },     .{ .c = CHI, .v = cutoff >> 16 },
-        .{ .c = TL16, .v = time & 0xffff },         .{ .c = TH16, .v = time >> 16 },         .{ .c = MLO, .v = mtp & 0xffff },
-        .{ .c = MHI, .v = mtp >> 16 },              .{ .c = HC, .v = @intFromBool(hc) },     .{ .c = CID, .v = if (hc) in.cid else 0 },
+        .{ .c = A0, .v = a0 },                                    .{ .c = SEG0, .v = seg0 },           .{ .c = W0, .v = in.tx0.w },
+        .{ .c = L0, .v = in.tx0.l },                              .{ .c = WT, .v = in.chk.w },         .{ .c = NSEG, .v = in.chk.nseg },
+        .{ .c = HASC, .v = @intFromBool(in.chk.commit != null) }, .{ .c = SIGS, .v = in.sigops },      .{ .c = SIGA, .v = in.siga },
+        .{ .c = W20T, .v = in.chk.w20 },                          .{ .c = PAR, .v = sig_par },         .{ .c = CPOS, .v = cpos },
+        .{ .c = CLEN, .v = clen },                                .{ .c = CLO, .v = cutoff & 0xffff }, .{ .c = CHI, .v = cutoff >> 16 },
+        .{ .c = TL16, .v = time & 0xffff },                       .{ .c = TH16, .v = time >> 16 },     .{ .c = MLO, .v = mtp & 0xffff },
+        .{ .c = MHI, .v = mtp >> 16 },                            .{ .c = HC, .v = @intFromBool(hc) }, .{ .c = CID, .v = if (hc) in.cid else 0 },
     };
     var acc: u64 = 0;
     var pacc: u32 = 0;

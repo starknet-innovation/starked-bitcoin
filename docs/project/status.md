@@ -63,6 +63,7 @@ Run from the repo root. All must pass before new work starts.
 ```sh
 git status --short                      # expect: clean, or explained under "In flight"
 zig build test -Doptimize=ReleaseFast --summary all 2>&1 | grep "tests passed"   # expect: all pass (about 45 min; large blocks are slow)
+./scripts/check.sh                      # zig fmt --check + build + the same tests; --fast skips the tests (the commit hook runs that)
 (cd lean && lake build)                 # expect: "Build completed successfully"
 grep -rnE "\bsorry\b|native_decide|bv_decide" lean/StarkedAir   # expect: no matches
 

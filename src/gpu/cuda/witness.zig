@@ -1137,7 +1137,6 @@ pub const Plan = struct {
         };
     }
 
-
     /// Tree 0's descriptors and periodic values (both systems).
     fn writePre(self: *const Plan, out: []u32, staging0: []const common.Words) !void {
         const l = self.layout;

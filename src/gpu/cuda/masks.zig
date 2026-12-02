@@ -145,7 +145,6 @@ pub fn oodsPlan(
     };
 }
 
-
 const Sample = struct {
     tree: u8,
     column: usize,
@@ -175,8 +174,12 @@ fn oodsPow2(log: u32) !usize {
     return @as(usize, 1) << @intCast(log);
 }
 
-fn oodsAdd(a: usize, b: usize) !usize { return std.math.add(usize, a, b) catch error.CircuitOodsSizeOverflow; }
-fn oodsMul(a: usize, b: usize) !usize { return std.math.mul(usize, a, b) catch error.CircuitOodsSizeOverflow; }
+fn oodsAdd(a: usize, b: usize) !usize {
+    return std.math.add(usize, a, b) catch error.CircuitOodsSizeOverflow;
+}
+fn oodsMul(a: usize, b: usize) !usize {
+    return std.math.mul(usize, a, b) catch error.CircuitOodsSizeOverflow;
+}
 
 // ------------------------------------------------------------------ DEEP quotient
 
@@ -463,9 +466,15 @@ fn pow2u32(log: u32) !u32 {
     if (log >= 31) return error.CircuitQuotientSizeOverflow;
     return @as(u32, 1) << @intCast(log);
 }
-fn u32Count(value: usize) !u32 { return std.math.cast(u32, value) orelse error.CircuitQuotientSizeOverflow; }
-fn add(a: usize, b: usize) !usize { return std.math.add(usize, a, b) catch error.CircuitQuotientSizeOverflow; }
-fn addU32(a: u32, b: u32) !u32 { return std.math.add(u32, a, b) catch error.CircuitQuotientSizeOverflow; }
+fn u32Count(value: usize) !u32 {
+    return std.math.cast(u32, value) orelse error.CircuitQuotientSizeOverflow;
+}
+fn add(a: usize, b: usize) !usize {
+    return std.math.add(usize, a, b) catch error.CircuitQuotientSizeOverflow;
+}
+fn addU32(a: u32, b: u32) !u32 {
+    return std.math.add(u32, a, b) catch error.CircuitQuotientSizeOverflow;
+}
 
 // ------------------------------------------------------------------ proof layout
 
