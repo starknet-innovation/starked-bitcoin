@@ -161,6 +161,6 @@ undo streams.
 
 ## What the owner decides
 
-- Go or no go on the rehearsal (about $40–60), which is the next step either way.
+- The genesis rehearsal is complete. The next measurement is peak RSS and elapsed time for one representative recent epoch preparation.
 - The data route: R2 with a one-time AWS egress charge, or a Core sync on a pod.
 - A budget for the run itself, once the rehearsal has re-timed the trees.

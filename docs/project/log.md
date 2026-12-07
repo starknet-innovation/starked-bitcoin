@@ -20,6 +20,17 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-07 — Publication checkpoint for connect-rules
+Who: Codex (agent), with owner approval to push
+Roadmap: EPOCH-PREP and REC-CORE done. GENESIS-PLAN awaits the data route and budget.
+Done:
+- Reviewed the five commits in the branch's fast-forward range before publication.
+Evidence:
+- `git diff --check origin/connect-rules..HEAD` passed. Build, proof and verifier results are in the preceding entries.
+Next: Choose R2 or a fresh Core sync, then measure `chainproof prepare-epoch` peak RSS and elapsed
+time on a representative recent epoch. Use a short device-backed shard run to validate resume and
+assembly before finalizing epoch boundaries and the budget.
+
 ## 2026-12-07 — Final verification checkpoint
 Who: Codex (agent)
 Roadmap: EPOCH-PREP and REC-CORE remain done.
