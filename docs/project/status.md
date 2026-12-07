@@ -5,7 +5,7 @@ If `HEAD at last update` doesn't match `git log -1`, this file is stale:
 follow step 5 of [starting a session](README.md#starting-a-session-pick-up-work).
 
 - **Updated:** 2026-12-07 (reusable epoch preparation and REC-CORE, see [log.md](log.md)).
-- **HEAD at last update:** this session's local REC-CORE commit on `connect-rules`, after epoch preparation commit `286f9a9`.
+- **HEAD at last update:** the local session-log checkpoint on `connect-rules`. REC-CORE is `6c53c2d` and epoch preparation is `286f9a9`.
 - **Branches:** `main` = c83ddb1 (pushed), the AIRs of the published proofs. `connect-rules` is pushed through `9007fc4`; subsequent commits are local. The branch's AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
 - **Current milestone:** M3 (block data and UTXO set). M1 and M2 done.
 - **Current item:** SEAL-ROOT done (2026-12-01, [chain-seal.md § SEAL-ROOT](../design/chain-seal.md#the-root-proof-for-the-cairo-verifier-seal-root-d-063)): `prove-seal-root` over the mainnet SEAL-T seal, accepted by upstream's `stwo_circuit_verifier` at `proving@5a7c5ed` (`scarb execute`), root VK pinned (`vk/epoch/sealroot-935001-972500.vk`). WEB-MEMBER is live as an unannounced preview at https://starknet-innovation.github.io/starked-bitcoin/ (set file and index on Cloudflare R2, r2.dev URL; [web/README.md](../../web/README.md) "Live deployment"). Open: custom domain for the bucket, external review before announcing. TIP-ITER not started. NODE-BOOT step 1 done: `chainproof verify-snapshot` ([node-boot.md](../guides/node-boot.md)); Core's `dumptxoutset` at 972,500 VERIFIED against the seal on the node.
@@ -50,10 +50,6 @@ measurement and the shard layout into the run plan before committing to GPU spen
 3. Backlog: SET-VK-SETUP, profile `verify-seal`/`verify-chain` on the node.
 
 ## In flight
-
-- A repeat of the full Zig suite started at 16:37 local time via `./scripts/check.sh` (about 45 min).
-  Output: `/tmp/starked-baseline-zig-20261207.log`. The start-of-session suite passed, and the changed
-  CPU and CUDA-stub epoch paths passed the shard rehearsal.
 
 - Existing owner edits to `AGENTS.md` and the untracked build output `zig-out-arm/` were present at the start of the review.
 - SEAL-ROOT on the Mac (gitignored `data/`): `data/sealroot972/` (`root.proof`, `root.json`, `root_outputs.json`, `rootvk.bin`, `prove.log`; the mainnet root), `data/upstream/proving/` (upstream clone at `5a7c5ed`; its `stwo_cairo_verifier` is the Cairo verifier `scripts/verify_seal_root.sh` runs). No pod is running. The work tree is on branch `connect-rules`. **Running on the node (2026-11-24):** `/data/replay/needsrun/drv.sh`, the pass over every height 492,993–935,000 (the 1-in-10 sample is done and fetched: `data/survey/needs-493k-935k-sample.csv`); about 9 hours from 17:13 UTC, low priority, resumable; output `needsrun/drv/w*.csv`. Afterwards `/data/replay/needsrun/` (the needs csv, logs) and `/data/replay/{replay-needs,needs_run.sh}` can be deleted.

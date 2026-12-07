@@ -20,6 +20,16 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-07 — Final verification checkpoint
+Who: Codex (agent)
+Roadmap: EPOCH-PREP and REC-CORE remain done.
+Done:
+- Committed reusable epoch preparation as `286f9a9` and REC-CORE as `6c53c2d`.
+Evidence:
+- `./scripts/check.sh` passed on the updated Zig code, with 159 tests passed and 2 skipped.
+Next: After the data route is chosen, measure `chainproof prepare-epoch` peak RSS on a candidate
+late epoch and use it to size the GENESIS-PLAN run.
+
 ## 2026-12-07 — REC-CORE connects the seal to the epoch rules and header times
 Who: Codex (agent)
 Roadmap: REC-CORE done (D-065). GENESIS-PLAN still awaits the data route and budget.
