@@ -20,6 +20,19 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-07 — Project review and contribution proposal
+Who: Codex (agent)
+Roadmap: GENESIS-PLAN, REC-CORE and DRIFT-CI reviewed; statuses unchanged.
+Done:
+- Reviewed the published proof, the genesis rehearsal and the remaining verifier and consensus obligations. Proposed measuring the epoch preparation's memory use, then sharing one preparation across resumable proving shards.
+Evidence:
+- `./scripts/check.sh --fast`: passed with access to Zig's compiler and cache. `lake build`: completed successfully (8,940 jobs, linter warnings). `rg` found no `sorry`, `native_decide` or `bv_decide` in `lean/StarkedAir`.
+- `scripts/verify_seal_root.sh` with the documented mainnet inputs: native verification reported 164,539,066 coins after block 972,500. The upstream Cairo verifier accepted in 5,356,684 steps and its output matched the expected digest.
+Problems / lessons:
+- `Epoch.load` streams per-block files through a scratch arena already. The repeat work across shards is the full preparation, including maintaining and writing the final coin set. Measure its memory and time before using the older planning estimate.
+- The review ran targeted checks. The full Zig suite, AIR drift and the complete axiom check were outside the verification performed.
+Next: For GENESIS-PLAN readiness, measure peak RSS in `src/block/epoch_run.zig`'s `load` and determine how `src/gpu/cuda/epoch.zig` can reuse one preparation across shards, as proposed in status.md.
+
 ## 2026-12-01 — SEAL-ROOT: the seal as a root proof that upstream's Cairo verifier accepts (session 50)
 Who: Claude (agent, Opus 5.5); owner: "go for it. Implement the whole thing, start to finish" (GitHub issue #2)
 Roadmap: SEAL-ROOT → done (D-063 accepted: owner, "Comment on #2, close it and push"); STARKNET-PATH: waits for a Starknet verifier for stwo (owner)
