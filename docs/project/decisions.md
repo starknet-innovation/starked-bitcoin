@@ -785,3 +785,12 @@ VK changes (FRI configuration, and so the identity) and the Cairo constants are 
 Not done: a Lean statement for the root step (its trust is stated in verification.md); folding
 `verify-seal`'s native checks into a circuit (STARKNET-PATH).
 To undo: remove `seal_root.zig`, the two commands and the pinned root VK; the seal is unchanged.
+
+
+### D-064 — Prepare an epoch once and share its commitments
+Date: 2026-12-07 · By: agent (owner authorized reusable preparation) · Status: active
+Decision: Publish the epoch range, header prefix digest, boundary set facts and ordered block
+commitments as a checksummed prover input after writing the ending set. Workers derive the same
+challenge and check their block commitments. Assembly verifies the existing proof and set formats.
+Why: One worker can prove a shard without replaying the other shards or holding the live coin set.
+Caching only the challenge would give workers no per-block commitment to compare before proving.

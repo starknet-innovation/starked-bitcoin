@@ -20,6 +20,23 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-07 — Reusable epoch preparation
+Who: Codex (agent)
+Roadmap: EPOCH-PREP done; REC-CORE next.
+Done:
+- Added `chainproof prepare-epoch` and `--prepared` for the CPU and CUDA epoch provers (D-064).
+Evidence:
+- Baseline Zig suite: 159 passed, 2 skipped. The baseline AIR drift check passed (98 outputs).
+- Release build with the CUDA stub runner. Blocks 0–3 proved with two disjoint workers on CPU
+  (`cuda-epoch --mock`), including a resume. All proof files and the final set matched the legacy
+  run byte for byte. `verify-epoch` accepted the collected proofs.
+- Prepared block 4 using the epoch's previous set, proved it with the CPU CLI, and verified the epoch.
+- Workers rejected a corrupt preparation checksum, a mismatched block commitment, and a resumed proof
+  with a different FRI configuration.
+Problems / lessons:
+- Device execution and the peak-RSS measurement on a late epoch remain for the full-run preparation.
+Next: REC-CORE, starting from `rootK_epochW` and `epoch_hyps_of_rngC`.
+
 ## 2026-12-07 — Project review and contribution proposal
 Who: Codex (agent)
 Roadmap: GENESIS-PLAN, REC-CORE and DRIFT-CI reviewed; statuses unchanged.

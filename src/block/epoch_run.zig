@@ -22,6 +22,8 @@ const HT = @import("../btc/header_tree.zig");
 const system = @import("../air/system.zig");
 const R = @import("replay.zig");
 const SF = @import("set_file.zig");
+const Sha256 = std.crypto.hash.sha2.Sha256;
+const prepared_magic = "SBEPREP\x00";
 
 /// The provenance both provers write (so their files are byte-identical).
 pub const provenance = "prove-epoch";
@@ -67,6 +69,7 @@ pub const Epoch = struct {
     /// The final set, written to `<dir>/set-<to>.bin` by `load` (none in a standalone run).
     fin: ?SF.Info = null,
     ch: coin.Challenge,
+    commits: ?[]const [32]u8 = null,
 
     pub fn count(self: *const Epoch) usize {
         return self.heights.len;
@@ -82,7 +85,7 @@ pub const Epoch = struct {
     /// default `auto`); `skip_device_columns`: the lean build a device witness completes.
     pub fn build(self: *const Epoch, a: std.mem.Allocator, i: usize, size: Size, skip_device_columns: bool) !bs.Built {
         const f = try readBlock(a, self.all, self.dir, self.heights[i]);
-        return bs.buildFull(a, f.raw, f.undo, self.ctxOf(i), .{
+        const built = try bs.buildFull(a, f.raw, f.undo, self.ctxOf(i), .{
             .chal = self.ch,
             .ctx = f.ctx,
             .mtps = try bs.timeClaims(a, f.undo, self.all),
@@ -95,6 +98,13 @@ pub const Epoch = struct {
             .auto = size == .auto,
             .skip_device_columns = skip_device_columns,
         });
+        if (self.commits) |commits| {
+            for (built.commitment_words, 0..) |w, j| {
+                if (w != std.mem.readInt(u32, commits[i][4 * j ..][0..4], .little))
+                    return error.PreparedCommitmentMismatch;
+            }
+        }
+        return built;
     }
 
     /// Block `i`'s proof file: the proof, its public inputs and its header window.
@@ -107,7 +117,79 @@ pub const Epoch = struct {
     pub fn writeProof(self: *const Epoch, a: std.mem.Allocator, i: usize, bytes: []const u8) !void {
         try S.writeFileAtomic(try pathOf(a, self.dir, "proofs", self.heights[i], "sbblock"), bytes);
     }
+
+    pub fn checkPreparedProof(self: *const Epoch, gpa: std.mem.Allocator, i: usize, path: []const u8, fri: @TypeOf(PF.productionFri())) !void {
+        const commits = self.commits orelse return;
+        var scratch = std.heap.ArenaAllocator.init(gpa);
+        defer scratch.deinit();
+        const a = scratch.allocator();
+        const proof = try PF.decode(a, try S.readFile(a, path));
+        try PF.checkShape(&proof, fri);
+        const height = self.heights[i];
+        const start = height - @min(height, 11);
+        const st = try PF.checkPubs(&proof.pubs, self.all[start .. height + 1]);
+        if (st.height != height or proof.chain_len != self.n or !std.mem.eql(u8, &st.commitment, &commits[i]))
+            return error.PreparedProofMismatch;
+        try EP.checkPubs(&proof.pubs, self.ch, height);
+    }
 };
+
+const Prepared = struct {
+    from: u32,
+    to: u32,
+    n: u32,
+    headers: [32]u8,
+    prev: ?[32]u8,
+    fin: SF.Info,
+    commits: []const [32]u8,
+
+    fn encode(p: Prepared, a: std.mem.Allocator) ![]u8 {
+        var e: S.Enc = .{ .a = a };
+        try e.buf.appendSlice(a, prepared_magic);
+        try e.int(u32, S.VERSION);
+        try e.int(u32, p.from);
+        try e.int(u32, p.to);
+        try e.int(u32, p.n);
+        try e.buf.appendSlice(a, &p.headers);
+        if (p.prev) |prev| try e.buf.appendSlice(a, &prev);
+        try e.int(u64, p.fin.count);
+        try e.int(u64, p.fin.amount);
+        try e.buf.appendSlice(a, &p.fin.hash);
+        try e.buf.appendSlice(a, &p.fin.digest);
+        try e.buf.appendSlice(a, std.mem.sliceAsBytes(p.commits));
+        return S.seal(&e);
+    }
+
+    fn decode(bytes: []const u8) !Prepared {
+        var d: S.Dec = .{ .bytes = try S.unseal(bytes) };
+        try d.magic(prepared_magic);
+        const from = try d.int(u32);
+        const to = try d.int(u32);
+        const n = try d.int(u32);
+        if (from > to or to >= n) return error.BadPreparedRange;
+        const headers = (try d.take(32))[0..32].*;
+        const prev = if (from == 0) null else (try d.take(32))[0..32].*;
+        const fin: SF.Info = .{
+            .count = try d.int(u64),
+            .amount = try d.int(u64),
+            .hash = (try d.take(32))[0..32].*,
+            .digest = (try d.take(32))[0..32].*,
+        };
+        const commits = std.mem.bytesAsSlice([32]u8, try d.take((@as(u64, to) - from + 1) * 32));
+        if (d.pos != d.bytes.len) return error.BadPreparedLength;
+        return .{ .from = from, .to = to, .n = n, .headers = headers, .prev = prev, .fin = fin, .commits = commits };
+    }
+};
+
+fn headerDigest(all: []const [80]u8, n: u32) [32]u8 {
+    var digest: [32]u8 = undefined;
+    Sha256.hash(std.mem.sliceAsBytes(all[0..n]), &digest, .{});
+    return digest;
+}
+
+fn preparedPath(a: std.mem.Allocator, dir: []const u8, to: u32) ![]u8 {
+    return std.fmt.allocPrint(a, "{s}/prepared-{d}.bin", .{ dir, to });
+}
 
 pub const Size = enum { auto, uniform, tiered, tight, early };
 
@@ -126,6 +208,29 @@ fn readBlock(a: std.mem.Allocator, all: []const [80]u8, dir: []const u8, hh: u32
 /// Reads the epoch `from..to` from `dir` against the chain's headers (`all`, at least `n`), and writes
 /// its final set to `<dir>/set-<to>.bin`.
 pub fn load(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, from: From, to: u32) !Epoch {
+    const p = try prepare(a, all, n, dir, from, to);
+    return openPrepared(a, all, dir, p, false);
+}
+
+pub fn writePrepared(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, from: From, to: u32) !SF.Info {
+    const p = try prepare(a, all, n, dir, from, to);
+    try S.writeFileAtomic(try preparedPath(a, dir, to), try p.encode(a));
+    return p.fin;
+}
+
+pub fn loadPrepared(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, to: u32) !Epoch {
+    if (to >= n or all.len < n) return error.HeightBeyondChain;
+    const path = try preparedPath(a, dir, to);
+    const f = try std.fs.cwd().openFile(path, .{});
+    defer f.close();
+    const bytes = try f.readToEndAlloc(a, @as(usize, n) * 32 + 256);
+    const p = try Prepared.decode(bytes);
+    if (p.n != n or p.to != to or !std.mem.eql(u8, &p.headers, &headerDigest(all, n)))
+        return error.PreparedHeadersOrRangeMismatch;
+    return openPrepared(a, all, dir, p, true);
+}
+
+fn prepare(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, from: From, to: u32) !Prepared {
     if (to >= n or all.len < n) return error.HeightBeyondChain;
     if (from.height > to) return error.EmptyEpoch;
     const gpa = std.heap.page_allocator;
@@ -137,8 +242,6 @@ pub fn load(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, 
         prev = (try set.loadFile(path, from.height)).digest;
     } else if (from.height != 0) return error.PrevSetRequired;
     const nb = to - from.height + 1;
-    const heights = try a.alloc(u32, nb);
-    const hashes = try a.alloc([32]u8, nb);
     const commits = try a.alloc([32]u8, nb);
     var tmp = std.heap.ArenaAllocator.init(gpa);
     defer tmp.deinit();
@@ -146,11 +249,7 @@ pub fn load(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, 
         _ = tmp.reset(.retain_capacity);
         const ta = tmp.allocator();
         const hh: u32 = from.height + @as(u32, @intCast(i));
-        heights[i] = hh;
         const f = try readBlock(ta, all, dir, hh);
-        var h1: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(f.raw[0..80], &h1, .{});
-        std.crypto.hash.sha2.Sha256.hash(&h1, &hashes[i], .{});
         // The commitment is of the in-circuit stream, which holds the creating transactions' indices.
         std.crypto.hash.blake2.Blake2s256.hash(try bs.undoStreamOf(ta, f.raw, f.undo, f.ctx, try bs.timeClaims(ta, f.undo, all), hh), &commits[i], .{});
         _ = try set.apply(ta, f.raw, &all[hh], hh, @import("coin.zig").coinTime(all, hh), false);
@@ -159,8 +258,21 @@ pub fn load(a: std.mem.Allocator, all: []const [80]u8, n: u32, dir: []const u8, 
     // The final set is computed first: the seed binds it.
     std.fs.cwd().makePath(dir) catch {};
     const fin = try set.writeFile(try std.fmt.allocPrint(a, "{s}/set-{d}.bin", .{ dir, to }));
-    const ch = EP.challenge(EP.seedFrom(from.height, to, prev, fin.digest, hashes, commits));
-    return .{ .dir = dir, .from = from.height, .to = to, .heights = heights, .n = n, .all = all, .paths = try pathsOf(a, all, n), .fin = fin, .ch = ch };
+    return .{ .from = from.height, .to = to, .n = n, .headers = headerDigest(all, n), .prev = prev, .fin = fin, .commits = commits };
+}
+
+fn openPrepared(a: std.mem.Allocator, all: []const [80]u8, dir: []const u8, p: Prepared, check_commitments: bool) !Epoch {
+    const heights = try a.alloc(u32, p.commits.len);
+    const hashes = try a.alloc([32]u8, p.commits.len);
+    defer a.free(hashes);
+    for (heights, hashes, p.from..) |*height, *hash, hh| {
+        height.* = @intCast(hh);
+        var h1: [32]u8 = undefined;
+        Sha256.hash(&all[hh], &h1, .{});
+        Sha256.hash(&h1, hash, .{});
+    }
+    const ch = EP.challenge(EP.seedFrom(p.from, p.to, p.prev, p.fin.digest, hashes, p.commits));
+    return .{ .dir = dir, .from = p.from, .to = p.to, .heights = heights, .n = p.n, .all = all, .paths = try pathsOf(a, all, p.n), .fin = p.fin, .ch = ch, .commits = if (check_commitments) p.commits else null };
 }
 
 /// A standalone run over the listed heights (any order): each block under the testing challenge.

@@ -4,9 +4,9 @@ Rewritten at the end of every session; see [README.md](README.md#ending-a-sessio
 If `HEAD at last update` doesn't match `git log -1`, this file is stale:
 follow step 5 of [starting a session](README.md#starting-a-session-pick-up-work).
 
-- **Updated:** 2026-12-07 (project review, see [log.md](log.md)). The preceding code change is the repository hygiene commit `a465f42`.
-- **HEAD at last update:** this project review's documentation commit on `connect-rules`, based on `a465f42`.
-- **Branches:** `main` = c83ddb1 (pushed): the AIRs of the published proofs. `connect-rules`: CONNECT-RULES steps 2–5, ANC-PRE-CSV, `tight`, `early`, the rehearsal and SEAL-ROOT are pushed through `9007fc4`; `a465f42` and the review docs are local. The branch's AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
+- **Updated:** 2026-12-07 (reusable epoch preparation, see [log.md](log.md)).
+- **HEAD at last update:** this session's local epoch preparation commit on `connect-rules`.
+- **Branches:** `main` = c83ddb1 (pushed), the AIRs of the published proofs. `connect-rules` is pushed through `9007fc4`; subsequent commits are local. The branch's AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
 - **Current milestone:** M3 (block data and UTXO set). M1 and M2 done.
 - **Current item:** SEAL-ROOT done (2026-12-01, [chain-seal.md § SEAL-ROOT](../design/chain-seal.md#the-root-proof-for-the-cairo-verifier-seal-root-d-063)): `prove-seal-root` over the mainnet SEAL-T seal, accepted by upstream's `stwo_circuit_verifier` at `proving@5a7c5ed` (`scarb execute`), root VK pinned (`vk/epoch/sealroot-935001-972500.vk`). WEB-MEMBER is live as an unannounced preview at https://starknet-innovation.github.io/starked-bitcoin/ (set file and index on Cloudflare R2, r2.dev URL; [web/README.md](../../web/README.md) "Live deployment"). Open: custom domain for the bucket, external review before announcing. TIP-ITER not started. NODE-BOOT step 1 done: `chainproof verify-snapshot` ([node-boot.md](../guides/node-boot.md)); Core's `dumptxoutset` at 972,500 VERIFIED against the seal on the node.
   SEAL-T (D-052, accepted) is proved on mainnet and the test chain, pinned, and composed in Lean
@@ -31,7 +31,15 @@ including the seal's composed statement (`seal_soundW`); trusted items in [verif
 A. CONNECT-RULES ([connect-rules.md](../design/connect-rules.md)), on branch `connect-rules`. Steps 1–5 are built, proven in Lean and device-checked. Session 46 added what a run from genesis needs (connect-rules.md, "After step 4"): three real time-locked blocks proved (test on block 947,544); `block_anc` from height 11 (D-060); `RecCR.forest_epochCW` (`lean/StarkedAir/Circuit/RecCtx.lean`): the recursion delivers every block hypothesis of `epoch_systems_coreS`. **Owner's direction (2026-11-23): the goal is a proof from genesis; no re-prove yet.** The [genesis rehearsal](../design/genesis-run.md#rehearsal-on-the-new-airs-2026-11-25-to-27-done) sealed blocks 0–3,999 across two epochs. The full run still awaits the owner's decisions in [genesis-run.md](../design/genesis-run.md). Open limits: SET-TIME (snapshot starts only), heights 0–10 (D-060), REC-CORE (one theorem from the seal to the rules).
 B. SNAP-HASH: [snapshot-hash.md](../design/snapshot-hash.md) is drafted. The Delving follow-up, posted by the owner on 2026-11-20 (draft: `~/Workshop/prove-any-chain/delving-3070-reply3.md`: cost split, the SHA-256/Blake2s correction, the hash proposal). No circuit work before a reaction.
 C. TIERS-2 and TIERS-GEN (D-055, D-061, D-062): four profiles (uniform, tiered, tight, early); the chain proves 32.4 % fewer cells than under tiered alone. `tight`: built. `tight` proves 39.1 % fewer cells than `tiered` on 935,001–972,500 and plans 34.9 GiB for a 2^23 block (tiered: 55.5). GPU-timed 2026-11-24 (31 % less device time on a 2^23 block). TIERS-GEN selected the four profiles from the full coverage where available and a 1-in-10 sample for heights 492,993–935,000. The full survey of that interval was last reported running on the node.
-D. The proof run: the owner wants the run from genesis (2026-11-23), not started. The rehearsal is done. Proposed first readiness task from the review: measure peak RSS in `src/block/epoch_run.zig`'s `load` and determine how `src/gpu/cuda/epoch.zig` can reuse a single epoch preparation across shards. Block and undo inputs already stream one block at a time; each process currently repeats the preparation, keeps a live coin set and writes the ending set. Preserve the seed, challenge and verifier output. The data route, budget and epoch boundaries still need a decision. Re-proving 935,001–972,500 alone would keep the snapshot limit of D-059 on time locks.
+D. The proof run: the owner wants the run from genesis (2026-11-23), not started. The rehearsal is done.
+   [Epoch preparation](../design/genesis-run.md#reusing-epoch-preparation-across-workers) now runs once
+   and can be shared by shards (D-064). Measure peak RSS in `src/block/epoch_run.zig`'s `prepare` on a
+   representative late epoch once the data route is decided. The data route, budget and epoch boundaries
+   still need a decision. Re-proving 935,001–972,500 alone would keep the snapshot limit of D-059 on time locks.
+
+**Next authorized item (2026-12-07):** REC-CORE. Compose the seal's epoch openings with the connect-rule
+theorem and bind the block MTP to the header chain. Start with `rootK_epochW` in
+`lean/StarkedAir/Circuit/EpochChainW.lean` and `epoch_hyps_of_rngC` in `Circuit/RecCtx.lean`.
 
 0. WEB-MEMBER: move the bucket to a custom domain (owner) and update `SET_URL`/`INDEX_URL`; external review before announcing. Upstream: fix stwo-zig `composition_aot_build.zig` (host codegen imports the target `stwo_core`), then move CI back to x86.
 1. TIP-ITER ([roadmap.md](roadmap.md), "Now"): design the repeatable extension of the seal past 972,500:
@@ -42,6 +50,8 @@ D. The proof run: the owner wants the run from genesis (2026-11-23), not started
 3. Backlog: SET-VK-SETUP, profile `verify-seal`/`verify-chain` on the node.
 
 ## In flight
+
+- REC-CORE proof changes are in progress in `lean/StarkedAir/Block/SigEpoch.lean`, `lean/StarkedAir/Circuit/BlockRec.lean`, `EpochChainW.lean` and `RecCtx.lean`. The epoch preparation checkpoint commits the Zig changes and their docs.
 
 - Existing owner edits to `AGENTS.md` and the untracked build output `zig-out-arm/` were present at the start of the review.
 - SEAL-ROOT on the Mac (gitignored `data/`): `data/sealroot972/` (`root.proof`, `root.json`, `root_outputs.json`, `rootvk.bin`, `prove.log`; the mainnet root), `data/upstream/proving/` (upstream clone at `5a7c5ed`; its `stwo_cairo_verifier` is the Cairo verifier `scripts/verify_seal_root.sh` runs). No pod is running. The work tree is on branch `connect-rules`. **Running on the node (2026-11-24):** `/data/replay/needsrun/drv.sh`, the pass over every height 492,993–935,000 (the 1-in-10 sample is done and fetched: `data/survey/needs-493k-935k-sample.csv`); about 9 hours from 17:13 UTC, low priority, resumable; output `needsrun/drv/w*.csv`. Afterwards `/data/replay/needsrun/` (the needs csv, logs) and `/data/replay/{replay-needs,needs_run.sh}` can be deleted.

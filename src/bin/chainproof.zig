@@ -35,7 +35,8 @@
 //!       Verifies the chain proof, the block file's headers against its MMR root, the block proof
 //!       under the pinned FRI configuration, and its height, context and block hash against those
 //!       headers. Needs no header file. Prints the proven statement.
-//!   chainproof prove-epoch <headers.bin> <dir> <to> <file.sbchain> [--test-strength] [--uniform | --tiered]
+//!   chainproof prepare-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>]
+//!   chainproof prove-epoch <headers.bin> <dir> <to> <file.sbchain> [--prepared] [--test-strength] [--uniform | --tiered]
 //!       M3b (D-040): proves blocks 0..to from <dir>/blocks/<h>.bin, <dir>/undo/<h>.undo and .ctx
 //!       (scripts/fetch_undo.py --ctx) under the epoch's challenge (derived from the blocks' hashes and
 //!       commitments), writing <dir>/proofs/<h>.sbblock and the coin set <dir>/set-<to>.bin.
@@ -109,7 +110,8 @@ fn usage() noreturn {
         \\  chainproof setup-seal-vk <out-dir> <chain-<to>.bin> <joinvk> <pass-dir> [--paths D <header-vk>]
         \\  chainproof prove-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
         \\  chainproof setup-seal-root <sealvk> <seal-<to>.bin> <out-dir> [--unpinned]
-        \\  chainproof prove-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>] [--test-strength]
+        \\  chainproof prepare-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>]
+        \\  chainproof prove-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin> | --prepared] [--test-strength]
         \\  chainproof prove-chain <vk> <file.sbchain> <out-dir> [--max-m M] <dir>:<to>[:<from>:<prev-set.bin>][#<prev-hex|->,<fin-hex>]...
         \\  chainproof verify-chain <vk> <file.sbchain> <out-dir> [--min-work <hex> | --min-work 0] [--unpinned] [--set-proofs [--members <f.sbmember>... [--witness-script <hex>]]] <dir>:<to>[:<from>:<prev-set.bin>]...
         \\  chainproof prove-seal <vk> <file.sbchain> <out-dir> [--unpinned] <dir>:<to>[:<from>:<prev-set.bin>]...
@@ -181,12 +183,18 @@ pub fn main() !void {
         }
         return verifyBlock(gpa, a, args[2], args[3], args[4], min_work, weak);
     }
-    if (std.mem.eql(u8, cmd, "prove-epoch") and args.len >= 6) {
+    const prepare_epoch = std.mem.eql(u8, cmd, "prepare-epoch");
+    if ((prepare_epoch or std.mem.eql(u8, cmd, "prove-epoch")) and args.len >= 6) {
         var weak = false;
+        var prepared = false;
         var from: EpochFrom = .{};
         var i: usize = 6;
         while (i < args.len) {
-            if (std.mem.eql(u8, args[i], "--test-strength")) {
+            if (prepare_epoch and !std.mem.eql(u8, args[i], "--from")) usage();
+            if (std.mem.eql(u8, args[i], "--prepared")) {
+                prepared = true;
+                i += 1;
+            } else if (std.mem.eql(u8, args[i], "--test-strength")) {
                 weak = true;
                 i += 1;
             } else if (std.mem.eql(u8, args[i], "--tiered")) {
@@ -207,7 +215,8 @@ pub fn main() !void {
                 i += 3;
             } else usage();
         }
-        return proveEpoch(gpa, a, args[2], args[3], try std.fmt.parseInt(u32, args[4], 10), args[5], weak, from);
+        if (prepared and from.prev_set != null) usage();
+        return proveEpoch(gpa, a, args[2], args[3], try std.fmt.parseInt(u32, args[4], 10), args[5], weak, from, if (prepare_epoch) .prepare else if (prepared) .prepared else .legacy);
     }
     if (std.mem.eql(u8, cmd, "verify-epoch") and args.len >= 6) {
         var min_work: u256 = core_min_work;
@@ -827,12 +836,23 @@ fn parseDigest(hex: []const u8) ![32]u8 {
     return d;
 }
 
-fn proveEpoch(gpa: std.mem.Allocator, a: std.mem.Allocator, headers_path: []const u8, dir: []const u8, to: u32, chain_path: []const u8, weak: bool, from: EpochFrom) !void {
+const EpochMode = enum { legacy, prepare, prepared };
+
+fn proveEpoch(gpa: std.mem.Allocator, a: std.mem.Allocator, headers_path: []const u8, dir: []const u8, to: u32, chain_path: []const u8, weak: bool, from: EpochFrom, mode: EpochMode) !void {
     var c = try S.Chain.decode(gpa, a, try S.readFile(a, chain_path));
     const n = c.headers();
     c.deinit();
     const all = try loadHeaderFile(a, headers_path);
-    const ep = try ER.load(a, all, @intCast(n), dir, .{ .height = from.height, .prev_set = from.prev_set }, to);
+    const start: ER.From = .{ .height = from.height, .prev_set = from.prev_set };
+    if (mode == .prepare) {
+        const fin = try ER.writePrepared(a, all, @intCast(n), dir, start, to);
+        std.debug.print("epoch {d}..{d}: wrote {s}/prepared-{d}.bin and set-{d}.bin ({d} coins, digest {x})\n", .{ start.height, to, dir, to, to, fin.count, &fin.digest });
+        return;
+    }
+    const ep = if (mode == .prepared)
+        try ER.loadPrepared(a, all, @intCast(n), dir, to)
+    else
+        try ER.load(a, all, @intCast(n), dir, start, to);
     const airs = try BS.parseAirs(a);
     const fri = blockFri(weak);
     const pdir = try std.fmt.allocPrint(a, "{s}/proofs", .{dir});
@@ -842,13 +862,13 @@ fn proveEpoch(gpa: std.mem.Allocator, a: std.mem.Allocator, headers_path: []cons
         var arena = std.heap.ArenaAllocator.init(gpa);
         defer arena.deinit();
         const ba = arena.allocator();
-        const hh: u32 = from.height + @as(u32, @intCast(i));
+        const hh = ep.heights[i];
         const b = try ep.build(ba, i, from.size, false);
         const proof = try PF.prove(ba, &airs, &b, fri);
         try ep.writeProof(ba, i, try ep.encode(ba, i, &b, proof));
         if (hh % 50 == 0 or hh == to) std.debug.print("block {d}: proved ({d:.0}s so far)\n", .{ hh, secs(timer.read()) });
     }
-    std.debug.print("epoch {d}..{d}: {d} block proofs, coin set of {d} coins written\n", .{ from.height, to, ep.count(), ep.fin.?.count });
+    std.debug.print("epoch {d}..{d}: {d} block proofs, coin set of {d} coins\n", .{ ep.from, to, ep.count(), ep.fin.?.count });
 }
 
 fn verifyEpoch(gpa: std.mem.Allocator, a: std.mem.Allocator, vk_path: []const u8, chain_path: []const u8, dir: []const u8, to: u32, min_work: u256, weak: bool, from: EpochFrom) !void {

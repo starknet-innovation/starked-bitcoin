@@ -3,7 +3,7 @@
 //! the same challenge, the same `<dir>/proofs/<h>.sbblock` and `<dir>/set-<to>.bin` (the device
 //! proof is byte-identical to the CPU's), checked by `chainproof verify-epoch`.
 //!
-//!   zig-out/bin/cuda-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>]
+//!   zig-out/bin/cuda-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin> | --prepared]
 //!                          [--test-strength] [--uniform | --tiered] [--verify] [--mock]
 //!                          [--only <list>] [--skip <list>] [--resume] [--jobs <n>]
 //!   zig-out/bin/cuda-epoch <headers.bin> <dir> - <file.sbchain> --heights <list> [options]
@@ -12,7 +12,7 @@
 //! the testing challenge and without a coin set: proofs not bound to an epoch, for measurements
 //! over chosen blocks (e.g. a sample per size class).
 //!
-//! An epoch's proofs can come from several runs (each loads the whole epoch: the challenge binds every
+//! An epoch's proofs can come from several runs (without --prepared each repeats preparation: the challenge binds every
 //! block): `--only` proves just the listed heights (e.g. the blocks too large for an 80 GB device, on an
 //! H200), `--skip` all but them, `--resume` skips heights whose proof file exists. A block the device
 //! cannot hold (`InsufficientDeviceMemory`, checked before any allocation) is deferred, not fatal: the
@@ -43,7 +43,7 @@ const S = sb.recursion.store;
 const M31 = core.fields.m31.M31;
 
 fn usage() noreturn {
-    std.debug.print("usage: cuda-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin>] [--test-strength] [--uniform | --tiered] [--verify] [--mock] [--only <list>] [--skip <list>] [--resume] [--jobs <n>]\n       cuda-epoch <headers.bin> <dir> - <file.sbchain> --heights <list> [options]\n", .{});
+    std.debug.print("usage: cuda-epoch <headers.bin> <dir> <to> <file.sbchain> [--from <a> <prev-set.bin> | --prepared] [--test-strength] [--uniform | --tiered] [--verify] [--mock] [--only <list>] [--skip <list>] [--resume] [--jobs <n>]\n       cuda-epoch <headers.bin> <dir> - <file.sbchain> --heights <list> [options]\n", .{});
     std.process.exit(2);
 }
 
@@ -52,11 +52,25 @@ fn secs(ns: u64) f64 {
 }
 
 /// Heights listed in a file (one per line, or separated by spaces or commas).
-fn readHeights(a: std.mem.Allocator, path: []const u8) ![]const u32 {
+fn readHeights(a: std.mem.Allocator, path: []const u8) ![]u32 {
     var list = std.ArrayList(u32).empty;
     var it = std.mem.tokenizeAny(u8, try S.readFile(a, path), " \r\n\t,");
     while (it.next()) |tok| try list.append(a, try std.fmt.parseInt(u32, tok, 10));
     return list.items;
+}
+
+fn readHeightSet(a: std.mem.Allocator, path: []const u8) ![]const u32 {
+    const heights = try readHeights(a, path);
+    std.mem.sort(u32, heights, {}, std.sort.asc(u32));
+    return heights;
+}
+
+fn containsHeight(heights: []const u32, height: u32) bool {
+    return std.sort.binarySearch(u32, heights, height, struct {
+        fn order(a: u32, b: u32) std.math.Order {
+            return std.math.order(a, b);
+        }
+    }.order) != null;
 }
 
 /// Device seconds per (L, profile) class, for the summary.
@@ -168,6 +182,7 @@ pub fn main() !void {
     var weak = false;
     var verify = false;
     var mock = false;
+    var prepared_epoch = false;
     var heights_path: ?[]const u8 = null;
     var only: ?[]const u32 = null;
     var skip: []const u32 = &.{};
@@ -176,14 +191,14 @@ pub fn main() !void {
     var i: usize = 5;
     while (i < args.len) : (i += 1) {
         const x = args[i];
-        if (std.mem.eql(u8, x, "--test-strength")) weak = true else if (std.mem.eql(u8, x, "--tiered")) size = .tiered else if (std.mem.eql(u8, x, "--tight")) size = .tight else if (std.mem.eql(u8, x, "--early")) size = .early else if (std.mem.eql(u8, x, "--uniform")) size = .uniform else if (std.mem.eql(u8, x, "--verify")) verify = true else if (std.mem.eql(u8, x, "--mock")) mock = true else if (std.mem.eql(u8, x, "--from") and i + 2 < args.len) {
+        if (std.mem.eql(u8, x, "--test-strength")) weak = true else if (std.mem.eql(u8, x, "--tiered")) size = .tiered else if (std.mem.eql(u8, x, "--tight")) size = .tight else if (std.mem.eql(u8, x, "--early")) size = .early else if (std.mem.eql(u8, x, "--uniform")) size = .uniform else if (std.mem.eql(u8, x, "--verify")) verify = true else if (std.mem.eql(u8, x, "--mock")) mock = true else if (std.mem.eql(u8, x, "--prepared")) prepared_epoch = true else if (std.mem.eql(u8, x, "--from") and i + 2 < args.len) {
             from = .{ .height = try std.fmt.parseInt(u32, args[i + 1], 10), .prev_set = args[i + 2] };
             i += 2;
         } else if (std.mem.eql(u8, x, "--only") and i + 1 < args.len) {
-            only = try readHeights(a, args[i + 1]);
+            only = try readHeightSet(a, args[i + 1]);
             i += 1;
         } else if (std.mem.eql(u8, x, "--skip") and i + 1 < args.len) {
-            skip = try readHeights(a, args[i + 1]);
+            skip = try readHeightSet(a, args[i + 1]);
             i += 1;
         } else if (std.mem.eql(u8, x, "--jobs") and i + 1 < args.len) {
             jobs = try std.fmt.parseInt(usize, args[i + 1], 10);
@@ -194,6 +209,7 @@ pub fn main() !void {
             i += 1;
         } else usage();
     }
+    if (prepared_epoch and (from.prev_set != null or heights_path != null)) usage();
     const dir = args[2];
     var timer = try std.time.Timer.start();
 
@@ -205,6 +221,8 @@ pub fn main() !void {
     const all = std.mem.bytesAsSlice([80]u8, raw_headers);
     const ep = if (heights_path) |path|
         try ER.loadHeights(a, @alignCast(all), n, dir, try readHeights(a, path))
+    else if (prepared_epoch)
+        try ER.loadPrepared(a, @alignCast(all), n, dir, try std.fmt.parseInt(u32, args[3], 10))
     else
         try ER.load(a, @alignCast(all), n, dir, from, try std.fmt.parseInt(u32, args[3], 10));
     const fri = if (weak) PF.testFri() else PF.productionFri();
@@ -215,7 +233,7 @@ pub fn main() !void {
     var catalog = try res.catalog.Catalog.init(std.heap.smp_allocator, airs);
     defer catalog.deinit();
     std.fs.cwd().makePath(try std.fmt.allocPrint(a, "{s}/proofs", .{dir})) catch {};
-    std.debug.print("{s} {d}..{d}: {d} blocks loaded ({d:.1} s); {s}, {s}\n", .{ if (ep.standalone) "standalone (testing challenge)" else "epoch", ep.from, ep.to, ep.count(), secs(timer.lap()), if (weak) "test strength" else "production", if (mock) "--mock (CPU proofs)" else "device proofs, one CUDA session" });
+    std.debug.print("{s} {d}..{d}: {d} heights ready ({d:.1} s); {s}, {s}\n", .{ if (ep.standalone) "standalone (testing challenge)" else if (prepared_epoch) "prepared epoch" else "epoch", ep.from, ep.to, ep.count(), secs(timer.lap()), if (weak) "test strength" else "production", if (mock) "--mock (CPU proofs)" else "device proofs, one CUDA session" });
 
     var runtime: ?cuda.runtime.NativeRuntime = if (mock) null else try cuda.runtime.NativeRuntime.open(&prover.accepted_sms);
     defer if (runtime) |*r| r.close() catch |err| std.debug.print("cuda-epoch: runtime close failed: {s}\n", .{@errorName(err)});
@@ -241,11 +259,11 @@ pub fn main() !void {
     var todo = std.ArrayList(usize).empty;
     for (0..ep.count()) |k| {
         const hh = ep.heights[k];
-        if (only) |l| if (std.mem.indexOfScalar(u32, l, hh) == null) {
+        if (only) |l| if (!containsHeight(l, hh)) {
             passed += 1;
             continue;
         };
-        if (std.mem.indexOfScalar(u32, skip, hh) != null) {
+        if (containsHeight(skip, hh)) {
             passed += 1;
             continue;
         }
@@ -253,6 +271,7 @@ pub fn main() !void {
             const path = try ER.pathOf(a, dir, "proofs", hh, "sbblock");
             defer a.free(path);
             if (std.fs.cwd().access(path, .{})) |_| {
+                try ep.checkPreparedProof(gpa, k, path, fri);
                 passed += 1;
                 continue;
             } else |err| if (err != error.FileNotFound) return err;
@@ -336,7 +355,7 @@ pub fn main() !void {
         std.debug.print("{d} {d} {s} {d:.3} {d:.3} {d:.3} {d:.3} {d}{s}\n", .{ hh, b.log_size, @tagName(b.profile), secs(job.t_witness), secs(job.t_plans), secs(t_device), secs(t_total), bytes.len, if (verify) " verified" else "" });
     }
     const elapsed = secs(run.read());
-    std.debug.print("{s} {d}..{d}: {d} block proofs ({d:.1} MB), coin set of {d} coins{s}; {d:.1} s, {d:.3} s/block\n", .{ if (ep.standalone) "standalone" else "epoch", ep.from, ep.to, proved, @as(f64, @floatFromInt(proof_bytes)) / 1e6, if (ep.fin) |f| f.count else 0, if (ep.standalone) " (none written)" else " written", elapsed, elapsed / @as(f64, @floatFromInt(@max(proved, 1))) });
+    std.debug.print("{s} {d}..{d}: {d} block proofs ({d:.1} MB), coin set of {d} coins{s}; {d:.1} s, {d:.3} s/block\n", .{ if (ep.standalone) "standalone" else "epoch", ep.from, ep.to, proved, @as(f64, @floatFromInt(proof_bytes)) / 1e6, if (ep.fin) |f| f.count else 0, if (ep.standalone) " (none written)" else if (prepared_epoch) " (prepared)" else " written", elapsed, elapsed / @as(f64, @floatFromInt(@max(proved, 1))) });
     if (passed > 0) std.debug.print("  {d} blocks not proved in this run (--only, --skip, --resume)\n", .{passed});
     if (deferred.items.len > 0) {
         var out = std.ArrayList(u8).empty;

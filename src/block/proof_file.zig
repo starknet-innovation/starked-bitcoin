@@ -121,7 +121,7 @@ pub fn verifyStark(a: std.mem.Allocator, airs: *const [bs.N_COMP]ir.Air, f: *con
     try system.verifyExt(a, rec.Config.fromFriAndTraceSize(fri, f.log_size), &ps, &.{}, f.proof);
 }
 
-fn checkShape(f: *const File, fri: FriConfigV2) !void {
+pub fn checkShape(f: *const File, fri: FriConfigV2) !void {
     if (f.log_size < 8 or f.log_size > 24) return error.LogSizeOutOfRange;
     if (f.profile != .uniform and f.log_size < bs.TIERED_MIN_L) return error.LogSizeOutOfRange;
     const c = f.proof.stark.commitment_scheme_proof.config;

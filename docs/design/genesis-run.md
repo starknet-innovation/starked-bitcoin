@@ -113,18 +113,37 @@ prover's GPU list fixed at sm_80/sm_90 (refused every 48 GB card), `prove_set.sh
 
 ## What must be built or checked first
 
-1. **A rehearsal on the new AIRs.** Since CONNECT-RULES only block proofs have run. The leaf circuits for
-   the four profiles, the tree, the epoch root, the join, a set pass in the new set-file format and the seal
-   have not been proved with these AIRs. One small epoch end to end, on a GPU, before anything else.
-2. **Epoch loading that fits in memory.** `cuda-epoch` loads an epoch's blocks to derive the challenge;
-   October's 10,000 recent blocks took 27 GB. A 100,000-block epoch of recent blocks would take about
-   270 GB. Either stream the commitments (a code change) or use smaller epochs at more set-pass cost.
+1. **A rehearsal on the new AIRs.** Completed for blocks 0–3,999 across two epochs, above.
+2. **Prepare each epoch once.** The preparer streams block and undo inputs, retains the live coin set,
+   and sorts it to write the ending set. Measure preparation peak RSS for the selected boundaries.
+   Proving workers can reuse the resulting preparation without loading either boundary set.
 3. **The chain's data at the provers.** See "Data".
-4. **Driving several GPUs** for days: resumable per-epoch runs exist (`--resume`, `--only`, deferred
-   lists, `scripts/pod/node_run.sh`); running four at once over one epoch's heights is not scripted.
+4. **Driving several GPUs** for days. Use separate worker directories with disjoint height lists,
+   then collect the block proofs. Device assignment, transfer, and aggregation still need a run plan.
 5. **Open defects to look at before the run:** a forced `--tiered` run failed at its first block with
    `CudaCatalogBodyMismatch` (session 48; the automatic choice proved 590 blocks without it); the set-pass
    driver's test-strength decode error (session 45b).
+
+### Reusing epoch preparation across workers
+
+Run `chainproof prepare-epoch <headers.bin> <epoch-dir> <to> <file.sbchain>` once per epoch.
+Add `--from <start> <previous-set.bin>` for an epoch after genesis. The command writes
+`set-<to>.bin` for assembly and publishes `prepared-<to>.bin` after the set write succeeds.
+
+Copy the preparation file to each worker's directory with its assigned block, undo and context files.
+Use the same header prefix and chain proof on every worker. Run
+`cuda-epoch <headers.bin> <worker-dir> <to> <file.sbchain> --prepared --only <height-list> --resume`
+with one list and directory per worker so their deferred-height files stay independent.
+`chainproof prove-epoch` also accepts `--prepared` when proving the whole epoch on CPU.
+The preparation supplies the start height. Keep the epoch inputs and preparation fixed while workers run.
+
+The preparation has a checksum, the header prefix digest and length, the epoch range, boundary
+set digests and ending-set facts, and one 32-byte commitment per height. A worker reconstructs the
+standard epoch challenge and checks its assigned witnesses against the stored commitments.
+On resume it checks existing proofs' public inputs and proving profile configuration before
+skipping them. Move a stale proof out of the worker's proof directory to regenerate that height.
+Collect each worker's `proofs/<h>.sbblock` in the assembly directory, along with the preparer's
+ending set. The normal verifier recomputes the challenge from the proofs and sets.
 
 ## Data
 
