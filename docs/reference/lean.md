@@ -50,6 +50,7 @@ them.
 | `Gadgets/VersionSound.lean` | `ver_flag`, `version_sound` (v6) |
 | `Gadgets/WorkSound.lean` | `carry_chain`, `shift_sum`, `cauchy` (generic column arithmetic), `workQ`, `workAt`, `pubWork`, `work_q`, `work_step`, `work_out` (v5) |
 | `Gadgets/MtpSound.lean` | `winAt`, `mtp_window`, `mtp_cmp`, `mtp_count`, `mtp_out`, `mtp_core` (v4) |
+| `Circuit/RecCore.lean` | `seal_soundCore`, `sealT_soundCore`: the epoch connect rules from the seal, with header-derived MTP in SEAL-T |
 
 ## Main theorems
 

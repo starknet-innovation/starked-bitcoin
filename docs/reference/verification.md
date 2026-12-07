@@ -76,9 +76,9 @@ session 39).
 |---|---|
 | `CheckBlock`, `ContextualCheckBlock` (Merkle root and mutation, sizes, `CheckTransaction`, finality, BIP34, witness commitment, weight) | enforced (`Spec/Block.lean`, `block_sound`) |
 | Legacy sigops × 4 ≤ 80,000 (`bad-blk-sigops`, `CheckBlock`) | enforced |
-| **Full sigop cost** with P2SH and witness sigops (`bad-blk-sigops`, `ConnectBlock`) | **enforced by the AIRs on branch `connect-rules` and proven** (`Block.block_sigop_cost`; per epoch `Block.epoch_systems_coreS`: every block's cost, on the scripts of the coins it spends, is at most 80,000); tested against the Core-fuzzed reference; not in the published proofs. Hypotheses and limits (the flags are on at every height; initial coins are serialized outputs; not yet in the recursion's composed statement): [connect-rules.md](../design/connect-rules.md), step 3 |
+| **Full sigop cost** with P2SH and witness sigops (`bad-blk-sigops`, `ConnectBlock`) | **enforced by the AIRs on branch `connect-rules` and proven** (`Block.block_sigop_cost`; per epoch `Block.epoch_systems_coreS`: every block's cost, on the scripts of the coins it spends, is at most 80,000); tested against the Core-fuzzed reference; not in the published proofs. Hypotheses and limits (the flags are on at every height; initial coins are serialized outputs): [connect-rules.md](../design/connect-rules.md), step 3 |
 | BIP68 sequence locks, height-based (`bad-txns-nonfinal`, `SequenceLocks`) | enforced by the AIRs since CONNECT-RULES step 2 (`Block.in_lock`, `epoch_systems_coreL`); **not** by the proofs of 935,001–972,500, made with the earlier AIRs. In Lean the CSV bit is a hypothesis of `epoch_systems_coreL` (below) |
-| **BIP68 sequence locks, time-based** | **enforced by the AIRs on branch `connect-rules` and proven** (D-058, resolution R5). Every coin carries the median time past of the block before its creating block (4 bytes after its `serTxOut`, inside the coin tuple's fingerprint, in the undo record and in the set file). A block checks each enforced time lock against its undo record's time (`Block.in_time_lock`); the epoch's coin balance makes that time the creating block's (`Block.epoch_systems_coreS`: `c.mtp = B′.mtp`). Not in the published proofs; with these AIRs only single blocks have been proved (three real time-locked blocks, 2026-11-23). Limits: an initial set's coins have the times their set file gives (Core's `hash_serialized` does not cover them), so a proof starting from a snapshot takes them as input; a coin created at heights 0–10 has time 0 (a block's previous median time past is proven from height 11, D-060); the recursion delivers the epoch theorem's hypotheses (`forest_epochCW`), not yet its conclusion in one statement (REC-CORE). [connect-rules.md](../design/connect-rules.md) "Step 4", D-059 |
+| **BIP68 sequence locks, time-based** | **enforced by the AIRs on branch `connect-rules` and proven** (D-058, resolution R5). Every coin carries the median time past of the block before its creating block (4 bytes after its `serTxOut`, inside the coin tuple's fingerprint, in the undo record and in the set file). A block checks each enforced time lock against its undo record's time (`Block.in_time_lock`); the epoch's coin balance makes that time the creating block's (`Block.epoch_systems_coreS`: `c.mtp = B′.mtp`). Not in the published proofs; with these AIRs only single blocks have been proved (three real time-locked blocks, 2026-11-23). Limits: an initial set's coins have the times their set file gives (Core's `hash_serialized` does not cover them), so a proof starting from a snapshot takes them as input; a coin created at heights 0–10 has time 0 (a block's previous median time past is proven from height 11, D-060); the composed result is `sealT_soundCore` (REC-CORE). [connect-rules.md](../design/connect-rules.md) "Step 4", D-059 |
 | Inputs exist and are unspent (`bad-txns-inputs-missingorspent`) | enforced over an epoch ([utxo.md](../design/utxo.md) rules 1, 2) |
 | Coinbase maturity (`bad-txns-premature-spend-of-coinbase`) | enforced (rule 3) |
 | Inputs ≥ outputs, accumulated fees in range (`bad-txns-in-belowout`, `bad-txns-accumulated-fee-outofrange`) | enforced (rule 4) |
@@ -98,6 +98,20 @@ trust from then on; `ctxOk_of_ctx` proves the context part from the leaf's conte
 
 Also outside the proof: everything before the starting coin set (Core's snapshot after 935,000), except
 the headers, which are proven from genesis.
+
+### Seal-to-epoch composition
+
+`Circuit.ChainSeal.seal_soundCore` and `sealT_soundCore` (`Circuit/RecCore.lean`) use
+`EpochChain.root_connectRulesFor` (`Circuit/RecCtx.lean`) to tie the epoch rule witnesses and the
+set pass to the same opened range, input count, partial sum and challenge. The SEAL-T theorem
+also concludes `MtpFromHeaders` of the same block public inputs. The proof uses
+`treeK_soundCountW` for the pinned child sizes and `child_mtp_onChain` to open the corresponding
+authenticated header subtree. The theorem names collisions for the compared messages, paths and
+child roots. Its additional hypotheses are `CorePathLayout` (the native paths give the start
+heights and sizes of the pinned child trees), SHA256d second-preimage resistance for the proven
+header chain, and the block theorem's height bound. The existing `EpochCoreRules` coin and
+challenge hypotheses still govern the UTXO transition. These are statements for the context-aware
+circuits on `connect-rules`; the published mainnet seal predates them.
 
 ## Not yet constrained (header chain)
 

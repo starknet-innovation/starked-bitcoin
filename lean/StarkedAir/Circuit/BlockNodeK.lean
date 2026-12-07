@@ -98,6 +98,26 @@ theorem joinT_sound {ok : (ℕ → F) → Prop} : ∀ ℓ s b, Holds ρ (joinT �
     have := BlockTree.sumOk_nodeP hN sL sR
     exact sumOk_congrP (fun i hi => by rw [BlockTree.out_getD i hi]) this
 
+/-- The wide node's proven count is the first child's count multiplied by its arity. -/
+theorem joinT_count {ok : (ℕ → F) → Prop} : ∀ ℓ s b, Holds ρ (joinT ℓ s b).ops →
+    (∀ i < 2 ^ ℓ, SumOkP ok (childSum ρ (kid (s + i)))) →
+    (ρ ((joinT ℓ s b).res.getD NN 0)).a.val = (childSum ρ (kid s) NN).val * 2 ^ ℓ
+  | 0, _, _, _, _ => by simp only [pow_zero, mul_one]; rfl
+  | ℓ + 1, s, b, h, hk => by
+    simp only [joinT, holds_append] at h ⊢
+    obtain ⟨⟨hL, _⟩, hN⟩ := h
+    have hkids : ∀ i < 2 ^ ℓ, SumOkP ok (childSum ρ (kid (s + i))) :=
+      fun i hi => hk i (by rw [pow_succ]; omega)
+    have hleft := joinT_count ℓ s b hL hkids
+    have hsum := joinT_sound ℓ s b hL hkids
+    obtain ⟨_, _, _, _, hbound, _⟩ := hsum
+    change (ρ ((joinT ℓ s b).res.getD NN 0)).a.val < 2 ^ 30 at hbound
+    rw [BlockTree.out_getD NN (by decide : NN < NSUM)]
+    change (ρ ((joinT ℓ (s + 2 ^ ℓ) (joinT ℓ s b).next).next + 1)).a.val = _
+    have he := congrArg Q.a (BlockNode.node_sound hN).2.2.2.1
+    rw [he, add_a, BlockTree.val_add_lt30 hbound hbound, hleft, pow_succ]
+    ring
+
 /-! ### Keys -/
 
 /-- The wide node's key: Blake2s over each child's circuit hash and key. -/
@@ -232,6 +252,12 @@ def TreeK.key : TreeK → List Word
 def TreeK.Ok : TreeK → Prop
   | .leaf _ => True
   | .node a _ cs => a < 26 ∧ ∀ i < 2 ^ a, (cs i).Ok
+
+/-- The number of leaves a proven tree of this shape contains. The node constraints enforce equal
+subtree sizes, so the first child's count determines the size of the whole node. -/
+def TreeK.blockCount : TreeK → ℕ
+  | .leaf _ => 1
+  | .node a _ cs => (cs 0).blockCount * 2 ^ a
 
 theorem TreeK.key_length : ∀ t : TreeK, (t.key leafH nodeH).length = 8
   | .leaf _ => by simp [TreeK.key, zeroKey]

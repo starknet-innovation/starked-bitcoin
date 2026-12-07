@@ -794,3 +794,14 @@ commitments as a checksummed prover input after writing the ending set. Workers 
 challenge and check their block commitments. Assembly verifies the existing proof and set formats.
 Why: One worker can prove a shard without replaying the other shards or holding the live coin set.
 Caching only the challenge would give workers no per-block commitment to compare before proving.
+
+
+### D-065 — State REC-CORE over the authenticated SEAL-T paths
+Date: 2026-12-07 · By: agent · Status: active
+Decision: Bind the rule theorem's epoch inputs to the existing seal opening. For header ancestry,
+derive the root circuit's child counts from the pinned tree shapes and the starts from the epoch's
+link checks. State the matching native positions and levels as `CorePathLayout`, and state SHA256d
+second-preimage resistance for the authenticated headers.
+Why: The same block public inputs can witness both the connect rules and the MTP equality. This
+uses the existing output and path checks, needs no circuit change, and exposes the native path
+metadata alongside the existing verifier hypotheses.

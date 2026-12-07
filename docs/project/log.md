@@ -20,6 +20,27 @@ Next: <the exact next step; must match status.md>
 ```
 
 ---
+## 2026-12-07 — REC-CORE connects the seal to the epoch rules and header times
+Who: Codex (agent)
+Roadmap: REC-CORE done (D-065). GENESIS-PLAN still awaits the data route and budget.
+Done:
+- `seal_soundCore` ties the epoch rule witnesses and the set passes to the same authenticated
+  range, input count, partial sum and challenge. `sealT_soundCore` additionally derives the
+  previous median times of those same block witnesses from the authenticated header chain.
+- Proved the block count of a pinned wide-tree shape and used the epoch links to locate each child.
+  The native path layout and SHA256d second-preimage assumptions are explicit in the theorem.
+Evidence:
+- `lake build` completed successfully (8,941 jobs). The two seal theorems and their checked helper
+  theorems use only `propext`, `Classical.choice` and `Quot.sound`.
+- The six affected wide-node, epoch-root and rehearsal seal exports passed `scripts/check_air_drift.sh`.
+- The existing native mainnet seal and Cairo root verified through `scripts/verify_seal_root.sh`.
+  The documentation checker reported its broken links in the gitignored Bitcoin Core checkout.
+Problems / lessons:
+- The published seal predates the context-aware leaf guarantee. The genesis run will produce
+  artifacts for the newer rules. The initial-set time limit and the 0–10 convention still apply.
+Next: After the data route is chosen, measure `chainproof prepare-epoch` peak RSS on a candidate
+late epoch and use it to size the GENESIS-PLAN run.
+
 ## 2026-12-07 — Reusable epoch preparation
 Who: Codex (agent)
 Roadmap: EPOCH-PREP done; REC-CORE next.

@@ -4,8 +4,8 @@ Rewritten at the end of every session; see [README.md](README.md#ending-a-sessio
 If `HEAD at last update` doesn't match `git log -1`, this file is stale:
 follow step 5 of [starting a session](README.md#starting-a-session-pick-up-work).
 
-- **Updated:** 2026-12-07 (reusable epoch preparation, see [log.md](log.md)).
-- **HEAD at last update:** this session's local epoch preparation commit on `connect-rules`.
+- **Updated:** 2026-12-07 (reusable epoch preparation and REC-CORE, see [log.md](log.md)).
+- **HEAD at last update:** this session's local REC-CORE commit on `connect-rules`, after epoch preparation commit `286f9a9`.
 - **Branches:** `main` = c83ddb1 (pushed), the AIRs of the published proofs. `connect-rules` is pushed through `9007fc4`; subsequent commits are local. The branch's AIRs give other block VKs; merge it when the re-prove is made (or when the owner says).
 - **Current milestone:** M3 (block data and UTXO set). M1 and M2 done.
 - **Current item:** SEAL-ROOT done (2026-12-01, [chain-seal.md § SEAL-ROOT](../design/chain-seal.md#the-root-proof-for-the-cairo-verifier-seal-root-d-063)): `prove-seal-root` over the mainnet SEAL-T seal, accepted by upstream's `stwo_circuit_verifier` at `proving@5a7c5ed` (`scarb execute`), root VK pinned (`vk/epoch/sealroot-935001-972500.vk`). WEB-MEMBER is live as an unannounced preview at https://starknet-innovation.github.io/starked-bitcoin/ (set file and index on Cloudflare R2, r2.dev URL; [web/README.md](../../web/README.md) "Live deployment"). Open: custom domain for the bucket, external review before announcing. TIP-ITER not started. NODE-BOOT step 1 done: `chainproof verify-snapshot` ([node-boot.md](../guides/node-boot.md)); Core's `dumptxoutset` at 972,500 VERIFIED against the seal on the node.
@@ -28,7 +28,7 @@ including the seal's composed statement (`seal_soundW`); trusted items in [verif
 
 **Owner's order (2026-11-19): A–D below come before items 0–3.** SEAL-ROOT (issue #2) was done on the owner's request of 2026-12-01 ahead of that order; what it leaves open is under item 2 (STARKNET-PATH).
 
-A. CONNECT-RULES ([connect-rules.md](../design/connect-rules.md)), on branch `connect-rules`. Steps 1–5 are built, proven in Lean and device-checked. Session 46 added what a run from genesis needs (connect-rules.md, "After step 4"): three real time-locked blocks proved (test on block 947,544); `block_anc` from height 11 (D-060); `RecCR.forest_epochCW` (`lean/StarkedAir/Circuit/RecCtx.lean`): the recursion delivers every block hypothesis of `epoch_systems_coreS`. **Owner's direction (2026-11-23): the goal is a proof from genesis; no re-prove yet.** The [genesis rehearsal](../design/genesis-run.md#rehearsal-on-the-new-airs-2026-11-25-to-27-done) sealed blocks 0–3,999 across two epochs. The full run still awaits the owner's decisions in [genesis-run.md](../design/genesis-run.md). Open limits: SET-TIME (snapshot starts only), heights 0–10 (D-060), REC-CORE (one theorem from the seal to the rules).
+A. CONNECT-RULES ([connect-rules.md](../design/connect-rules.md)), on branch `connect-rules`. Steps 1–5 are built, proven in Lean and device-checked. Session 46 added what a run from genesis needs (connect-rules.md, "After step 4"): three real time-locked blocks proved (test on block 947,544); `block_anc` from height 11 (D-060); `RecCR.forest_epochCW` (`lean/StarkedAir/Circuit/RecCtx.lean`): the recursion delivers every block hypothesis of `epoch_systems_coreS`. **Owner's direction (2026-11-23): the goal is a proof from genesis; no re-prove yet.** The [genesis rehearsal](../design/genesis-run.md#rehearsal-on-the-new-airs-2026-11-25-to-27-done) sealed blocks 0–3,999 across two epochs. The full run still awaits the owner's decisions in [genesis-run.md](../design/genesis-run.md). Open limits: SET-TIME (snapshot starts only) and heights 0–10 (D-060). REC-CORE is composed in `Circuit/RecCore.lean` (`sealT_soundCore`); see the [verification ledger](../reference/verification.md#seal-to-epoch-composition) for its named hypotheses.
 B. SNAP-HASH: [snapshot-hash.md](../design/snapshot-hash.md) is drafted. The Delving follow-up, posted by the owner on 2026-11-20 (draft: `~/Workshop/prove-any-chain/delving-3070-reply3.md`: cost split, the SHA-256/Blake2s correction, the hash proposal). No circuit work before a reaction.
 C. TIERS-2 and TIERS-GEN (D-055, D-061, D-062): four profiles (uniform, tiered, tight, early); the chain proves 32.4 % fewer cells than under tiered alone. `tight`: built. `tight` proves 39.1 % fewer cells than `tiered` on 935,001–972,500 and plans 34.9 GiB for a 2^23 block (tiered: 55.5). GPU-timed 2026-11-24 (31 % less device time on a 2^23 block). TIERS-GEN selected the four profiles from the full coverage where available and a 1-in-10 sample for heights 492,993–935,000. The full survey of that interval was last reported running on the node.
 D. The proof run: the owner wants the run from genesis (2026-11-23), not started. The rehearsal is done.
@@ -37,9 +37,9 @@ D. The proof run: the owner wants the run from genesis (2026-11-23), not started
    representative late epoch once the data route is decided. The data route, budget and epoch boundaries
    still need a decision. Re-proving 935,001–972,500 alone would keep the snapshot limit of D-059 on time locks.
 
-**Next authorized item (2026-12-07):** REC-CORE. Compose the seal's epoch openings with the connect-rule
-theorem and bind the block MTP to the header chain. Start with `rootK_epochW` in
-`lean/StarkedAir/Circuit/EpochChainW.lean` and `epoch_hyps_of_rngC` in `Circuit/RecCtx.lean`.
+The next GENESIS-PLAN step after the owner chooses the route is to run `chainproof prepare-epoch`
+under a peak-RSS monitor on a recent candidate epoch, using the boundary set from replay. Feed that
+measurement and the shard layout into the run plan before committing to GPU spend.
 
 0. WEB-MEMBER: move the bucket to a custom domain (owner) and update `SET_URL`/`INDEX_URL`; external review before announcing. Upstream: fix stwo-zig `composition_aot_build.zig` (host codegen imports the target `stwo_core`), then move CI back to x86.
 1. TIP-ITER ([roadmap.md](roadmap.md), "Now"): design the repeatable extension of the seal past 972,500:
@@ -51,7 +51,9 @@ theorem and bind the block MTP to the header chain. Start with `rootK_epochW` in
 
 ## In flight
 
-- REC-CORE proof changes are in progress in `lean/StarkedAir/Block/SigEpoch.lean`, `lean/StarkedAir/Circuit/BlockRec.lean`, `EpochChainW.lean` and `RecCtx.lean`. The epoch preparation checkpoint commits the Zig changes and their docs.
+- A repeat of the full Zig suite started at 16:37 local time via `./scripts/check.sh` (about 45 min).
+  Output: `/tmp/starked-baseline-zig-20261207.log`. The start-of-session suite passed, and the changed
+  CPU and CUDA-stub epoch paths passed the shard rehearsal.
 
 - Existing owner edits to `AGENTS.md` and the untracked build output `zig-out-arm/` were present at the start of the review.
 - SEAL-ROOT on the Mac (gitignored `data/`): `data/sealroot972/` (`root.proof`, `root.json`, `root_outputs.json`, `rootvk.bin`, `prove.log`; the mainnet root), `data/upstream/proving/` (upstream clone at `5a7c5ed`; its `stwo_cairo_verifier` is the Cairo verifier `scripts/verify_seal_root.sh` runs). No pod is running. The work tree is on branch `connect-rules`. **Running on the node (2026-11-24):** `/data/replay/needsrun/drv.sh`, the pass over every height 492,993–935,000 (the 1-in-10 sample is done and fetched: `data/survey/needs-493k-935k-sample.csv`); about 9 hours from 17:13 UTC, low priority, resumable; output `needsrun/drv/w*.csv`. Afterwards `/data/replay/needsrun/` (the needs csv, logs) and `/data/replay/{replay-needs,needs_run.sh}` can be deleted.
@@ -76,7 +78,7 @@ zig build test -Doptimize=ReleaseFast --summary all 2>&1 | grep "tests passed"  
 (cd lean && lake build)                 # expect: "Build completed successfully"
 grep -rnE "\bsorry\b|native_decide|bv_decide" lean/StarkedAir   # expect: no matches
 
-cat > /tmp/ax.lean <<'EOS'
+cat > lean/StarkedAir/AxiomCheck.lean <<'EOS'
 import StarkedAir
 open StarkedAir.HeaderChain StarkedAir.Spec.Bitcoin
 #print axioms header_chain_sound
@@ -102,10 +104,13 @@ open StarkedAir.HeaderChain StarkedAir.Spec.Bitcoin
 #print axioms StarkedAir.Circuit.ChainSeal.pathOps_sound
 #print axioms StarkedAir.Circuit.ChainSeal.sealT_cpath
 #print axioms StarkedAir.Circuit.ChainSeal.sealT_soundW
+#print axioms StarkedAir.Circuit.ChainSeal.seal_soundCore
+#print axioms StarkedAir.Circuit.ChainSeal.sealT_soundCore
 #print axioms StarkedAir.HeaderTree.planTree_fill
 #print axioms StarkedAir.Circuit.RecCR.htree_soundWS
 EOS
-(cd lean && lake env lean /tmp/ax.lean)  # expect: propext, Classical.choice, Quot.sound
+(cd lean && lake build StarkedAir.AxiomCheck)  # expect: propext, Classical.choice, Quot.sound
+rm lean/StarkedAir/AxiomCheck.lean
 
 LAKE=~/.elan/bin/lake scripts/check_air_drift.sh   # expect: every airs/*.json "ok" (90 files, ~10 min; AIRs and circuit programs)
 

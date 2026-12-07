@@ -479,9 +479,9 @@ theorem tree_sound (T : Trust Acc SatC VGates leafH nodeH blockNodeProgram LeafO
   tree_soundP T hl hn
 
 /-- `forest_rng'` for any `ok`. -/
-theorem forest_rng'P {ok : (ℕ → F) → Prop}  (vs : List (ℕ → F)) (v0 : ℕ → F) (h0 : SumOkP ok v0) (hs : ∀ v ∈ vs, SumOkP ok v)
+theorem forest_rng_countP {ok : (ℕ → F) → Prop}  (vs : List (ℕ → F)) (v0 : ℕ → F) (h0 : SumOkP ok v0) (hs : ∀ v ∈ vs, SumOkP ok v)
     (hlink : Linked' v0 vs) (hch : ∀ v ∈ vs, ∀ i < 12, v (7 + i) = v0 (7 + i)) :
-    ∃ n, 0 < n ∧ RngOkP ok ⟨(v0 0).val, n, RunSum.pQ v0 2 + (vs.map fun v => RunSum.pQ v 2).sum,
+    RngOkP ok ⟨(v0 0).val, (v0 1).val + (vs.map fun v => (v 1).val).sum, RunSum.pQ v0 2 + (vs.map fun v => RunSum.pQ v 2).sum,
       (v0 6).val + (vs.map fun v => (v 6).val).sum, RunSum.pQ v0 7, RunSum.pQ v0 11, RunSum.pQ v0 15⟩ := by
   obtain ⟨ℓ0, hn0, hr0⟩ := h0.rng
   have hrs : ∀ v ∈ vs, ∃ ℓ, (v 1).val = 2 ^ ℓ ∧ RngOkP ok (rngOf v ℓ) := fun v hv => (hs v hv).rng
@@ -496,8 +496,24 @@ theorem forest_rng'P {ok : (ℕ → F) → Prop}  (vs : List (ℕ → F)) (v0 : 
           have : k + j = 7 + (k - 7 + j) := by simp at hk; omega
           rw [this]; exact hch v hv _ (by simp at hk; omega)
       exact ⟨q 7 (by simp), q 11 (by simp), q 15 (by simp)⟩)
-  rw [List.map_map, List.map_map, List.map_map] at key
-  exact ⟨_, by simp only [rngOf]; positivity, key⟩
+  simp only [List.map_map] at key
+  have hn : (vs.map fun v => (rngOf v (ℓs v)).n) = vs.map (fun v => (v 1).val) :=
+    List.map_congr_left fun v hv => (hℓs v hv).1.symm
+  change RngOkP ok ⟨(v0 0).val, 2 ^ ℓ0 + (vs.map fun v => (rngOf v (ℓs v)).n).sum,
+    RunSum.pQ v0 2 + (vs.map fun v => RunSum.pQ v 2).sum,
+    (v0 6).val + (vs.map fun v => (v 6).val).sum,
+    RunSum.pQ v0 7, RunSum.pQ v0 11, RunSum.pQ v0 15⟩ at key
+  rw [← hn0, hn] at key
+  exact key
+
+/-- `forest_rng'` for any `ok`. -/
+theorem forest_rng'P {ok : (ℕ → F) → Prop}  (vs : List (ℕ → F)) (v0 : ℕ → F) (h0 : SumOkP ok v0) (hs : ∀ v ∈ vs, SumOkP ok v)
+    (hlink : Linked' v0 vs) (hch : ∀ v ∈ vs, ∀ i < 12, v (7 + i) = v0 (7 + i)) :
+    ∃ n, 0 < n ∧ RngOkP ok ⟨(v0 0).val, n, RunSum.pQ v0 2 + (vs.map fun v => RunSum.pQ v 2).sum,
+      (v0 6).val + (vs.map fun v => (v 6).val).sum, RunSum.pQ v0 7, RunSum.pQ v0 11, RunSum.pQ v0 15⟩ := by
+  obtain ⟨ℓ, hℓ, _⟩ := h0.rng
+  have hn : 0 < (v0 1).val := by rw [hℓ]; positivity
+  exact ⟨_, by omega, forest_rng_countP vs v0 h0 hs hlink hch⟩
 
 /-- `forest_rng` with the size kept positive. -/
 theorem forest_rng' (vs : List (ℕ → F)) (v0 : ℕ → F) (h0 : SumOk v0) (hs : ∀ v ∈ vs, SumOk v)

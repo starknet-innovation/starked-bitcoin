@@ -354,14 +354,17 @@ variable {Acc SatC : List Word → List Word → Prop} {VGates : (ℕ → Q) →
   {leafH : ℕ → List Word} {nodeH : ℕ → ℕ → List Word} {nw : ℕ → ℕ → List Word → ℕ → Q} {lw : ℕ → List Word → ℕ → F}
 
 /-- **A tree with wide nodes is sound, up to a named collision** (`treeK_soundP`). -/
-theorem treeK_soundW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+theorem treeK_soundCountW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
     (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8) :
     ∀ (t : TreeK), t.Ok → ∀ (v : ℕ → F), SatC (t.hash leafH nodeH) (sumDigest (t.key leafH nodeH) v) →
-      SumOkP ok v ∨ Collides (pairsK leafH nodeH nw lw t v)
+      (SumOkP ok v ∧ (v 1).val = t.blockCount) ∨ Collides (pairsK leafH nodeH nw lw t v)
   | .leaf L, _, v, hs => by
     obtain ⟨Hh, hp, hH, h2, hlost, hα, hnin, hlimbs, hd⟩ := T.leafSound L _ hs
     rcases sumDigest_eqC (TreeK.key_length leafH nodeH (.leaf L)) (by simp [zeroKey]) hd with ⟨-, e⟩ | c
-    · exact Or.inl (sumOk_congrP (fun i hi => (e i hi).symm) (BlockTree.sumOk_leafP hp hH h2 hlost hα hnin hlimbs))
+    · refine Or.inl ⟨sumOk_congrP (fun i hi => (e i hi).symm)
+        (BlockTree.sumOk_leafP hp hH h2 hlost hα hnin hlimbs), ?_⟩
+      rw [e 1 (by decide : 1 < BlockNode.NSUM)]
+      rfl
     · exact Or.inr (collides_head c)
   | .node a w cs, hok, v, hs => by
     obtain ⟨hρ, hres, hg⟩ := T.nodeCircuit a w _ hs
@@ -379,7 +382,7 @@ theorem treeK_soundW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates le
         (List.range (2 ^ a)).flatMap (fun i => pairsK leafH nodeH nw lw (cs i) (childSum ρ (kid i))))
     · exact Or.inr col
     obtain ⟨ha, hok⟩ := hok
-    obtain ⟨h0, -, -, -⟩ := nodeK_parts hρ
+    obtain ⟨h0, hj, -, -⟩ := nodeK_parts hρ
     rw [nodeK_digest hρ] at hres
     have kl : (wordsOf ρ (kKey a).res).length = 8 := by rw [wordsOf_length]; exact blake2s_length _ _ _
     obtain ⟨ek, ev⟩ := (sumDigest_eqC kl (TreeK.key_length leafH nodeH (.node a w cs)) hres).resolve_right
@@ -389,14 +392,27 @@ theorem treeK_soundW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates le
     have eks := (keyOfK_eqC (fun i => by rw [wordsOf_length, kid_chash_length])
       (fun i => by rw [wordsOf_length, kid_key_length]) (fun i => hkh (cs i))
       (fun i => TreeK.key_length leafH nodeH (cs i)) ek).resolve_right fun c => col (collides_second c)
-    have hkids : ∀ i < 2 ^ a, SumOkP ok (childSum ρ (kid i)) := by
+    have hkids : ∀ i < 2 ^ a, SumOkP ok (childSum ρ (kid i)) ∧ (childSum ρ (kid i) 1).val = (cs i).blockCount := by
       intro i hi
       obtain ⟨r, hr, hm⟩ := hookK_mem (a := a) hi
       have s := T.recVerifies ρ _ _ _ (hg _ _ _ hm)
       rw [List.drop_left' hr, kid_digest (kid_holds hi h0), (eks i hi).1, (eks i hi).2] at s
-      exact (treeK_soundW T hl hn (cs i) (hok i hi) _ s).resolve_right fun c => col (c.mono fun x hx =>
+      exact (treeK_soundCountW T hl hn (cs i) (hok i hi) _ s).resolve_right fun c => col (c.mono fun x hx =>
         List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨i, List.mem_range.mpr hi, hx⟩)))
-    exact Or.inl (sumOk_congrP ev (nodeK_sound ha hρ hkids).1)
+    have hsums := fun i hi => (hkids i hi).1
+    refine Or.inl ⟨sumOk_congrP ev (nodeK_sound ha hρ hsums).1, ?_⟩
+    rw [← ev 1 (by decide : 1 < BlockNode.NSUM)]
+    change (ρ ((joinT a 0 (kidsNext (2 ^ a))).res.getD BlockNode.NN 0)).a.val = _
+    rw [joinT_count a 0 _ hj (fun i hi => by simpa only [Nat.zero_add] using hsums i hi)]
+    simp only [BlockNode.NN, (hkids 0 (by positivity)).2, TreeK.blockCount]
+
+/-- **A tree with wide nodes is sound, up to a named collision** (`treeK_soundP`). -/
+theorem treeK_soundW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+    (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8) :
+    ∀ (t : TreeK), t.Ok → ∀ (v : ℕ → F), SatC (t.hash leafH nodeH) (sumDigest (t.key leafH nodeH) v) →
+      SumOkP ok v ∨ Collides (pairsK leafH nodeH nw lw t v) := by
+  intro t ht v hv
+  exact (treeK_soundCountW T hl hn t ht v hv).imp And.left id
 
 /-- **The outer verifier over wide trees, up to a named collision** (`forestK_soundP`). -/
 theorem forestK_soundW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)

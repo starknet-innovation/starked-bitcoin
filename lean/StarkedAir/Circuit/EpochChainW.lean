@@ -52,14 +52,14 @@ variable {Acc SatC : List Word → List Word → Prop} {VGates : (ℕ → Q) →
   {leafH : ℕ → List Word} {nodeH : ℕ → ℕ → List Word} {nw : ℕ → ℕ → List Word → ℕ → Q} {lw : ℕ → List Word → ℕ → F}
 
 /-- **The children are proven, up to a named collision** (`EpochRoot.root_children`). -/
-theorem root_childrenW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+theorem root_childrenCountW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
     (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8)
     {M : ℕ} {prevV : Bool} (hM : 64 * M < 2 ^ 32) (hR : 4 * (parts M prevV).dpubs.length < 2 ^ 32)
     (ts : ℕ → TreeK) (hok : ∀ i < M, (ts i).Ok) {ρ : ℕ → Q}
     (h : Holds ρ (epochRoot M prevV).ops) (hg : HookGates VGates ρ (epochRoot M prevV).ops) (rest : List Word)
     (hd : wordsOf ρ (epochRoot M prevV).results =
       H (keyOfK M (fun i => (ts i).hash leafH nodeH) (fun i => (ts i).key leafH nodeH) ++ rest)) :
-    ((∀ i < M, SumOkP ok (childSum ρ (kid i))) ∧ (digestWords ρ M prevV).drop 8 = rest) ∨
+    ((∀ i < M, SumOkP ok (childSum ρ (kid i)) ∧ (childSum ρ (kid i) 1).val = (ts i).blockCount) ∧ (digestWords ρ M prevV).drop 8 = rest) ∨
       Collides (rootPairs leafH nodeH nw lw M prevV ts ρ rest) := by
   by_cases col : Collides (rootPairs leafH nodeH nw lw M prevV ts ρ rest)
   · exact Or.inr col
@@ -95,8 +95,31 @@ theorem root_childrenW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates 
   obtain ⟨r, hr, hm⟩ := kid_hook i
   have s := T.recVerifies ρ _ _ _ (hg _ _ _ (kids_sub (kid_ops_mem hi hm)))
   rw [List.drop_left' hr, kid_digest (kid_holds hi (root_parts h).1), (eks i hi).1, (eks i hi).2] at s
-  exact (treeK_soundW T hl hn (ts i) (hok i hi) _ s).resolve_right fun c => col (c.mono fun x hx =>
+  exact (RecCR.treeK_soundCountW T hl hn (ts i) (hok i hi) _ s).resolve_right fun c => col (c.mono fun x hx =>
     List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨i, List.mem_range.mpr hi, hx⟩)))
+
+/-- **The children are proven, up to a named collision** (`EpochRoot.root_children`). -/
+theorem root_childrenW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+    (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8)
+    {M : ℕ} {prevV : Bool} (hM : 64 * M < 2 ^ 32) (hR : 4 * (parts M prevV).dpubs.length < 2 ^ 32)
+    (ts : ℕ → TreeK) (hok : ∀ i < M, (ts i).Ok) {ρ : ℕ → Q}
+    (h : Holds ρ (epochRoot M prevV).ops) (hg : HookGates VGates ρ (epochRoot M prevV).ops) (rest : List Word)
+    (hd : wordsOf ρ (epochRoot M prevV).results =
+      H (keyOfK M (fun i => (ts i).hash leafH nodeH) (fun i => (ts i).key leafH nodeH) ++ rest)) :
+    ((∀ i < M, SumOkP ok (childSum ρ (kid i))) ∧ (digestWords ρ M prevV).drop 8 = rest) ∨
+      Collides (rootPairs leafH nodeH nw lw M prevV ts ρ rest) := by
+  rcases root_childrenCountW T hl hn hM hR ts hok h hg rest hd with ⟨hc, hd⟩ | col
+  · exact Or.inl ⟨fun i hi => (hc i hi).1, hd⟩
+  · exact Or.inr col
+
+private theorem linked_end (lo count : ℕ → ℕ) {m : ℕ}
+    (h : ∀ i < m, lo (i + 1) = lo i + count i) :
+    lo m + count m = lo 0 + count 0 + ((List.range m).map fun i => count (i + 1)).sum := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [h m (by omega), ih (fun i hi => h i (by omega)), List.range_succ, List.map_append, List.sum_append]
+    simp [Nat.add_assoc]
 
 /-- **The epoch root, composed, up to a named collision** (`EpochRoot.rootK_epoch`). With the root's
 assignment `ρ` (its ops and hook gates hold) and output digest `H (K ‖ rest)` (`K` the verifier's key
@@ -104,7 +127,7 @@ over the trees `ts`): the digest's rest is `rest`; the `M` children are proven r
 `lo` to `hi + 1`, so their union is a proven range (`RngOkP`) from `lo` with child 0's challenge; that
 challenge is the low 31 bits of the stream over the seed, the seed being Blake2s of the semantic message
 `semSeed`. Or two of `rootPairs` collide. -/
-theorem rootK_epochW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+theorem rootK_epochForW {ok result : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
     (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8)
     {M : ℕ} {prevV : Bool} (hM0 : 0 < M) (hM : 64 * M < 2 ^ 32)
     (hR : 4 * (parts M prevV).dpubs.length < 2 ^ 32)
@@ -112,13 +135,15 @@ theorem rootK_epochW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates le
     (ts : ℕ → TreeK) (hok : ∀ i < M, (ts i).Ok) {ρ : ℕ → Q}
     (h : Holds ρ (epochRoot M prevV).ops) (hg : HookGates VGates ρ (epochRoot M prevV).ops) (rest : List Word)
     (hd : wordsOf ρ (epochRoot M prevV).results =
-      H (keyOfK M (fun i => (ts i).hash leafH nodeH) (fun i => (ts i).key leafH nodeH) ++ rest)) :
+      H (keyOfK M (fun i => (ts i).hash leafH nodeH) (fun i => (ts i).key leafH nodeH) ++ rest))
+    (strengthen : ∀ i < M, SumOkP ok (childSum ρ (kid i)) → SumOkP result (childSum ρ (kid i))) :
     let v : ℕ → ℕ → F := fun i => childSum ρ (kid i)
     ((digestWords ρ M prevV).drop 8 = rest ∧
-      (∃ n, 0 < n ∧ RngOkP ok ⟨(ρ (parts M prevV).inp.res.lo).a.val, n,
+      RngOkP result ⟨(ρ (parts M prevV).inp.res.lo).a.val,
+        (ρ (parts M prevV).inp.res.hi).a.val + 1 - (ρ (parts M prevV).inp.res.lo).a.val,
         Block.RunSum.pQ (v 0) 2 + (((List.range (M - 1)).map fun i => v (i + 1)).map fun w => Block.RunSum.pQ w 2).sum,
         (v 0 6).val + (((List.range (M - 1)).map fun i => v (i + 1)).map fun w => (w 6).val).sum,
-        Block.RunSum.pQ (v 0) 7, Block.RunSum.pQ (v 0) 11, Block.RunSum.pQ (v 0) 15⟩) ∧
+        Block.RunSum.pQ (v 0) 7, Block.RunSum.pQ (v 0) 11, Block.RunSum.pQ (v 0) 15⟩ ∧
       (ρ ((kid (M - 1)).res.pubs BlockNode.LO) + ρ ((kid (M - 1)).res.pubs BlockNode.NN) = ρ (parts M prevV).inp.res.hi + lit 1 0 0 0) ∧
       (∀ j < 12, (v 0 (7 + j)).val = (streamWord ρ M prevV j).toNat % 2 ^ 31) ∧
       seedWords ρ M prevV = (List.range 8).map (blake2sWords (semSeed ρ M prevV) (4 * (semSeed ρ M prevV).length))) ∨
@@ -133,26 +158,72 @@ theorem rootK_epochW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates le
   obtain ⟨⟨e0, elink, eend, -, -, -⟩, ech, ech0, -⟩ := rs
   left
   refine ⟨hrest', ?_, eend, fun j hj => (ech0 j hj).1, root_seedWords h⟩
+  have hlstep : ∀ i < M - 1, (v (i + 1) 0).val = (v i 0).val + (v i 1).val := by
+    intro i hi
+    have e := congrArg Q.a (elink i (by omega))
+    show ((ρ ((kid (i + 1)).res.pubs BlockNode.LO)).a).val = ((ρ ((kid i).res.pubs BlockNode.LO)).a).val + ((ρ ((kid i).res.pubs BlockNode.NN)).a).val
+    rw [e, add_a]
+    exact val_add_lt30 (bnd i (by omega)).1 (bnd i (by omega)).2.1
   have hlink : BlockTree.Linked' (v 0) ((List.range (M - 1)).map fun i => v (i + 1)) := by
-    have := linked_of_idx v (M - 1) 0 (fun i hi => by
-      have e := congrArg Q.a (elink i (by omega))
-      simp only [Nat.zero_add]
-      show ((ρ ((kid (i + 1)).res.pubs BlockNode.LO)).a).val = ((ρ ((kid i).res.pubs BlockNode.LO)).a).val + ((ρ ((kid i).res.pubs BlockNode.NN)).a).val
-      rw [e, add_a]
-      exact val_add_lt30 (bnd i (by omega)).1 (bnd i (by omega)).2.1)
+    have := linked_of_idx v (M - 1) 0 (fun i hi => by simpa using hlstep i hi)
     simpa using this
   have hch : ∀ w ∈ (List.range (M - 1)).map (fun i => v (i + 1)), ∀ j < 12, w (7 + j) = v 0 (7 + j) := by
     intro w hw j hj
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
     exact congrArg Q.a (ech (i + 1) (by have := List.mem_range.mp hi; omega) j hj)
-  obtain ⟨n, hn0, hr⟩ := BlockRec.forest_rng'P _ (v 0) (hkids 0 hM0)
-    (fun w hw => by obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw; exact hkids (i + 1) (by have := List.mem_range.mp hi; omega))
+  have hr := BlockRec.forest_rng_countP _ (v 0) (strengthen 0 hM0 (hkids 0 hM0))
+    (fun w hw => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
+      have hb : i + 1 < M := by have := List.mem_range.mp hi; omega
+      exact strengthen _ hb (hkids _ hb))
     hlink hch
-  refine ⟨n, hn0, ?_⟩
   have elo : (v 0 0).val = (ρ (parts M prevV).inp.res.lo).a.val := by
     show ((ρ ((kid 0).res.pubs BlockNode.LO)).a).val = _
     rw [e0]
-  rw [← elo]; exact hr
+  have hend := linked_end (fun i => (v i 0).val) (fun i => (v i 1).val) hlstep
+  have hlast : ((ρ (parts M prevV).inp.res.hi).a.val + 1) =
+      (v (M - 1) 0).val + (v (M - 1) 1).val := by
+    have h := congrArg (fun q : Q => q.a.val) eend
+    rw [add_a, add_a] at h
+    change (v (M - 1) 0 + v (M - 1) 1).val = ((ρ (parts M prevV).inp.res.hi).a + 1).val at h
+    have hone : (1 : F).val = 1 := by decide
+    rw [val_add_lt30 (bnd _ (by omega)).1 (bnd _ (by omega)).2.1, ZMod.val_add, hone] at h
+    have hsum : 0 < (v (M - 1) 1).val := by
+      obtain ⟨k, _, hk, _⟩ := hkids (M - 1) (by omega)
+      rw [hk]
+      positivity
+    have hl := val_lt_P (ρ (parts M prevV).inp.res.hi).a
+    by_cases hw : (ρ (parts M prevV).inp.res.hi).a.val + 1 < P
+    · rwa [Nat.mod_eq_of_lt hw, eq_comm] at h
+    · have heq : (ρ (parts M prevV).inp.res.hi).a.val + 1 = P := by omega
+      rw [heq, Nat.mod_self] at h
+      omega
+  have hcount : (ρ (parts M prevV).inp.res.hi).a.val + 1 - (v 0 0).val =
+      (v 0 1).val + ((List.range (M - 1)).map fun i => (v (i + 1) 1).val).sum := by omega
+  rw [← elo, hcount]
+  simpa only [List.map_map, Function.comp_def] using hr
+
+theorem rootK_epochW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)
+    (hl : ∀ L, (leafH L).length = 8) (hn : ∀ a v, (nodeH a v).length = 8)
+    {M : ℕ} {prevV : Bool} (hM0 : 0 < M) (hM : 64 * M < 2 ^ 32)
+    (hR : 4 * (parts M prevV).dpubs.length < 2 ^ 32)
+    (hS : 4 * (seedMsg M prevV).length < 2 ^ 32)
+    (ts : ℕ → TreeK) (hok : ∀ i < M, (ts i).Ok) {ρ : ℕ → Q}
+    (h : Holds ρ (epochRoot M prevV).ops) (hg : HookGates VGates ρ (epochRoot M prevV).ops) (rest : List Word)
+    (hd : wordsOf ρ (epochRoot M prevV).results =
+      H (keyOfK M (fun i => (ts i).hash leafH nodeH) (fun i => (ts i).key leafH nodeH) ++ rest)) :
+    let v : ℕ → ℕ → F := fun i => childSum ρ (kid i)
+    ((digestWords ρ M prevV).drop 8 = rest ∧
+      RngOkP ok ⟨(ρ (parts M prevV).inp.res.lo).a.val,
+        (ρ (parts M prevV).inp.res.hi).a.val + 1 - (ρ (parts M prevV).inp.res.lo).a.val,
+        Block.RunSum.pQ (v 0) 2 + (((List.range (M - 1)).map fun i => v (i + 1)).map fun w => Block.RunSum.pQ w 2).sum,
+        (v 0 6).val + (((List.range (M - 1)).map fun i => v (i + 1)).map fun w => (w 6).val).sum,
+        Block.RunSum.pQ (v 0) 7, Block.RunSum.pQ (v 0) 11, Block.RunSum.pQ (v 0) 15⟩ ∧
+      (ρ ((kid (M - 1)).res.pubs BlockNode.LO) + ρ ((kid (M - 1)).res.pubs BlockNode.NN) = ρ (parts M prevV).inp.res.hi + lit 1 0 0 0) ∧
+      (∀ j < 12, (v 0 (7 + j)).val = (streamWord ρ M prevV j).toNat % 2 ^ 31) ∧
+      seedWords ρ M prevV = (List.range 8).map (blake2sWords (semSeed ρ M prevV) (4 * (semSeed ρ M prevV).length))) ∨
+    Collides (rootPairs leafH nodeH nw lw M prevV ts ρ rest) :=
+  rootK_epochForW T hl hn hM0 hM hR hS ts hok h hg rest hd (fun _ _ hp => hp)
 
 /-- **An epoch root bounds its range, up to a named collision** (`root_range`). -/
 theorem root_rangeW {ok : (ℕ → F) → Prop} (T : TrustKW Acc SatC VGates leafH nodeH (LeafAt ok) nw lw)

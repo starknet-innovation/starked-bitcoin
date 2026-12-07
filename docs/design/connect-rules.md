@@ -467,11 +467,24 @@ Limit: coins created at heights 0–10 carry time 0 (D-060).
 - The seal's theorem (`seal_soundW`) is stated for any per-block statement, so it holds at
   `BlockPubOkC` as it is.
 
-What this does not do: it is stated as hypotheses delivered, as `forest_epochVW` was; no single theorem
-yet runs from the seal's acceptance to "every relative lock holds". The trust statement changes with it:
-the leaf is now trusted to guarantee `LeafAt BlockPubOkC` (the circuit already runs the context program;
-`verification.md`). `MtpOk`'s predecessors are hash-chained to the block's own header; that they are the
-chain's blocks follows from the header chain's binding of the block hash, which is not composed here.
+### From the seal to the connect rules (REC-CORE)
+
+`seal_soundCore` opens the same epoch data for the block rules and the set passes. It identifies the
+epoch's range, input count, partial sum and challenge with the values authenticated by the seal.
+`EpochCoreRules` includes the height checks via `connectTxsL`, the per-input time checks and the full
+sigop cost on the spent scripts. Its coin and challenge hypotheses are those of
+`epoch_systems_coreS`.
+
+`sealT_soundCore` also ties the MTP public values of those same block witnesses to the header chain.
+The epoch root's child counts follow from their pinned tree shapes, and its consecutive child links
+fix their start heights. `CorePathLayout` names the corresponding native path metadata from
+`epoch_root.openHead`, whose positions and levels must match those shapes and ranges. Opening each
+authenticated subtree identifies its block hashes up to a collision among the compared nodes.
+The ancestry AIR's 11 predecessor hashes then identify the chain's headers under the explicit
+SHA256d second-preimage hypothesis. Heights 0–10 still use 0 (D-060). The theorem assumes the
+context-aware leaf guarantee `LeafAt BlockPubOkC` and the existing recursive verifier trust records.
+
+See [verification.md](../reference/verification.md) for the theorem and its scope.
 
 ## Order of work
 

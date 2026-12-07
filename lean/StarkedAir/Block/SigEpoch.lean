@@ -454,6 +454,43 @@ theorem txc_scripts (N : ℕ → ℕ) (B : BlockC) :
     intro i h1 h2
     simp [coinOfVal, serOf_coinBytes]
 
+/-- The block witnesses, UTXO transition and connect rules furnished by the epoch AIRs.
+The transition retains the fingerprint, LogUp, and initial-coin hypotheses. -/
+def EpochCoreRules (nb h0 : ℕ) (pub : ℕ → ℕ → F) (txs : ℕ → List Spec.Block.Tx)
+    (γ α z : QM) : Prop :=
+    ∃ blocks : List BlockC, blocks.length = nb ∧
+      (∀ i < nb, ∃ B, blocks[i]? = some B ∧ B.h = h0 + i ∧ B.txs = txs i ∧ B.mtp = pubMtp (pub i)) ∧
+      (∀ (N : ℕ → ℕ) (i : ℕ) (B : BlockC), blocks[i]? = some B → ∀ (t : ℕ) (tx : Spec.Block.Tx), B.txs[t]? = some tx →
+        ∀ ev ∈ txIns N B t tx, ∃ c : Claim, ev = (ev.1, (c.code, coinBytes c.ser c.mtp), N (c.code / 2) + c.ctx) ∧
+          c.code < 2 ^ 32 ∧ c.ctx < 2 ^ 24 ∧ c.ser.length + 4 < P) ∧
+      ∀ (N : ℕ → ℕ) (g0 : ℕ) (init fin : List CEv) (Sb : Finset (List F)), γ ∉ fpBad (𝕂 := QM) Sb →
+        (∀ e ∈ init ++ (created g0 (allTxs N blocks)).toList ++ ((spent (allTxs N blocks)).toList ++ fin),
+          WFE N e ∧ bytesF e ∈ Sb) →
+        (∀ i < nb, N (h0 + i) = g0 + ∑ i' ∈ Finset.range i, (txs i').length) →
+        (∀ e ∈ init, e.2.2 < g0) → (∀ e ∈ init, RealCoin e.2.1) →
+        (∀ e ∈ init, ∃ o : Spec.Block.TxOut, serOf e.2.1.2 = Spec.Block.serTxOut o) →
+        (((init : Multiset CEv) + created g0 (allTxs N blocks)).map Prod.fst).Nodup →
+        ∃ Bad : Finset (QM × QM), Bad.card ≤ ((polys (epochPN N γ blocks g0 init fin)).card ^ 2 * 27 +
+            2 * (polys (epochPN N γ blocks g0 init fin)).card) * Fintype.card QM ∧
+          ((α, z) ∉ Bad →
+            init.length + Multiset.card (created g0 (allTxs N blocks)) + Multiset.card (spent (allTxs N blocks)) +
+              fin.length < P →
+            ∑ i ∈ Finset.range nb, RunSum.pQ (pub i) Coin.PUB_S + (init.map (efrac N γ α z)).sum =
+              (fin.map (efrac N γ α z)).sum →
+            (∃ m, Spec.Coins.connectTxsL (Spec.Coins.untag (vmap coinOfVal (viewOf init))) (allTxC N blocks) =
+                some (Spec.Coins.untag (vmap coinOfVal m), (allTxC N blocks).map Spec.Coins.claimFee) ∧
+              ∀ k v j, m k = some (v, j) ↔ (k, v, j) ∈ fin) ∧
+            (∀ i < nb, ∀ (t : ℕ) (tx : Spec.Block.Tx), (txs i)[t]? = some tx → 1 ≤ t →
+              Spec.Block.nodupBy (tx.vin.map (·.prevout)) = true) ∧
+            (∀ i < nb, ∃ B, blocks[i]? = some B ∧
+              Spec.ConnectRules.SigOpCostOK true ((blockTxC N B).map fun x => (x.t, x.claims.map (·.1.script)))) ∧
+            ∀ (i : ℕ) (B : BlockC), blocks[i]? = some B → ∀ (t : ℕ) (tx : Spec.Block.Tx), B.txs[t]? = some tx → 1 ≤ t →
+              ∀ (k : ℕ) (inp : Spec.Block.TxIn), tx.vin[k]? = some inp →
+                Spec.Coins.timeLockOk B.h tx.version inp.sequence (B.claim t k).mtp B.mtp = true ∧
+                ((inp.prevout, ((B.claim t k).code, coinBytes (B.claim t k).ser (B.claim t k).mtp),
+                    N ((B.claim t k).code / 2) + (B.claim t k).ctx) ∈ init ∨
+                  ∃ B' ∈ blocks, B'.h = (B.claim t k).code / 2 ∧ (B.claim t k).mtp = B'.mtp))
+
 /-- **An epoch's block systems connect as Core does, with the relative locks and the full sigop cost.**
 `epoch_systems_coreL` with one more hypothesis on the initial coins (each is a serialized output) and
 one more conclusion: every block's sigop cost (`GetTransactionSigOpCost` summed over its transactions,
@@ -468,38 +505,7 @@ theorem epoch_systems_coreS (nb : ℕ) (inst : ℕ → ℕ → Inst) (pub : ℕ 
     (hlost : ∀ i < nb, pub i Coin.PUB_LOST = if Spec.Coins.bip30Lost (h0 + i) then 1 else 0)
     (γ α z : QM) (hγ : ∀ i < nb, FpWalk.gQ (pub i) = γ) (hz : ∀ i < nb, RunSum.pQ (pub i) Coin.PUB_Z = z)
     (hα : ∀ i < nb, ∀ k < Coin.W, RunSum.pQ (pub i) (Coin.PUB_ALPHA k) = α ^ k) :
-    ∃ blocks : List BlockC, blocks.length = nb ∧
-      (∀ i < nb, ∃ B, blocks[i]? = some B ∧ B.h = h0 + i ∧ B.txs = (S i).b.txs ∧ B.mtp = pubMtp (pub i)) ∧
-      (∀ (N : ℕ → ℕ) (i : ℕ) (B : BlockC), blocks[i]? = some B → ∀ (t : ℕ) (tx : Spec.Block.Tx), B.txs[t]? = some tx →
-        ∀ ev ∈ txIns N B t tx, ∃ c : Claim, ev = (ev.1, (c.code, coinBytes c.ser c.mtp), N (c.code / 2) + c.ctx) ∧
-          c.code < 2 ^ 32 ∧ c.ctx < 2 ^ 24 ∧ c.ser.length + 4 < P) ∧
-      ∀ (N : ℕ → ℕ) (g0 : ℕ) (init fin : List CEv) (Sb : Finset (List F)), γ ∉ fpBad (𝕂 := QM) Sb →
-        (∀ e ∈ init ++ (created g0 (allTxs N blocks)).toList ++ ((spent (allTxs N blocks)).toList ++ fin),
-          WFE N e ∧ bytesF e ∈ Sb) →
-        (∀ i < nb, N (h0 + i) = g0 + ∑ i' ∈ Finset.range i, (S i').b.txs.length) →
-        (∀ e ∈ init, e.2.2 < g0) → (∀ e ∈ init, RealCoin e.2.1) →
-        (∀ e ∈ init, ∃ o : Spec.Block.TxOut, serOf e.2.1.2 = Spec.Block.serTxOut o) →
-        (((init : Multiset CEv) + created g0 (allTxs N blocks)).map Prod.fst).Nodup →
-        ∃ Bad : Finset (QM × QM), Bad.card ≤ ((polys (epochPN N γ blocks g0 init fin)).card ^ 2 * 27 +
-            2 * (polys (epochPN N γ blocks g0 init fin)).card) * Fintype.card QM ∧
-          ((α, z) ∉ Bad →
-            init.length + Multiset.card (created g0 (allTxs N blocks)) + Multiset.card (spent (allTxs N blocks)) +
-              fin.length < P →
-            ∑ i ∈ Finset.range nb, RunSum.pQ (pub i) Coin.PUB_S + (init.map (efrac N γ α z)).sum =
-              (fin.map (efrac N γ α z)).sum →
-            (∃ m, Spec.Coins.connectTxsL (Spec.Coins.untag (vmap coinOfVal (viewOf init))) (allTxC N blocks) =
-                some (Spec.Coins.untag (vmap coinOfVal m), (allTxC N blocks).map Spec.Coins.claimFee) ∧
-              ∀ k v j, m k = some (v, j) ↔ (k, v, j) ∈ fin) ∧
-            (∀ i < nb, ∀ (t : ℕ) (tx : Spec.Block.Tx), (S i).b.txs[t]? = some tx → 1 ≤ t →
-              Spec.Block.nodupBy (tx.vin.map (·.prevout)) = true) ∧
-            (∀ i < nb, ∃ B, blocks[i]? = some B ∧
-              Spec.ConnectRules.SigOpCostOK true ((blockTxC N B).map fun x => (x.t, x.claims.map (·.1.script)))) ∧
-            ∀ (i : ℕ) (B : BlockC), blocks[i]? = some B → ∀ (t : ℕ) (tx : Spec.Block.Tx), B.txs[t]? = some tx → 1 ≤ t →
-              ∀ (k : ℕ) (inp : Spec.Block.TxIn), tx.vin[k]? = some inp →
-                Spec.Coins.timeLockOk B.h tx.version inp.sequence (B.claim t k).mtp B.mtp = true ∧
-                ((inp.prevout, ((B.claim t k).code, coinBytes (B.claim t k).ser (B.claim t k).mtp),
-                    N ((B.claim t k).code / 2) + (B.claim t k).ctx) ∈ init ∨
-                  ∃ B' ∈ blocks, B'.h = (B.claim t k).code / 2 ∧ (B.claim t k).mtp = B'.mtp)) := by
+    EpochCoreRules nb h0 pub (fun i => (S i).b.txs) γ α z := by
   obtain ⟨blocks, hlen, hat, hvo, hfacts⟩ := epoch_blocksS nb inst pub L hL hsat hL24 S h0 hh hp2
     (fun i => Spec.Coins.bip30Lost (h0 + i)) hlost γ α z hγ hz hα
   refine ⟨blocks, hlen, fun i hi => by obtain ⟨B, h1, h2, h3, -, h5⟩ := hat i hi; exact ⟨B, h1, h2, h3, h5⟩,
